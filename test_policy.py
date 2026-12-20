@@ -77,6 +77,26 @@ class TestAgent(unittest.TestCase):
             calendar.invoke(dict(order_id="B", event="order_date"))
         self.assertEqual(read.call_args.args[1], ("alpha", "B", "B"))
 
+    def test_chapter(self):
+        read.return_value = [{"section":"23.1","content":"General"}, {"section":"23.2","content":"Exceptions"}]
+        self.assertEqual(len(json.loads(read_section.invoke({"section":"23"}))), 2)
+        self.assertEqual(read.call_args.args[1], ("23","23.%"))
+        read.return_value = []
+        with self.assertRaises(ValueError):
+            read_section.invoke({"section":"23.9"})
+
+    def test_recalculate(self):
+        retriever.invoke.return_value = [SimpleNamespace(metadata={"section":"35"}, page_content="Example")]
+        read.side_effect = lambda sql, params: self.rows if "orders" in sql else []
+        amount = lambda fee: call("order_amount", order_id="A", lines=[line()], new_fee=fee)
+        model.bind_tools.return_value.invoke.side_effect = [
+            amount(0), amount(0), AIMessage(content="Draft"), AIMessage(content="Net $18.35"),
+            amount(3), AIMessage(content="Draft"), AIMessage(content="Net $18.35")]
+        messages = new_chat("sample")("How much is due?")
+        self.assertEqual([m.name for m in messages if isinstance(m, ToolMessage)],
+                         ["search_policy", "order_amount", "order_amount"])
+        self.assertEqual(messages[-1].text,"Net $18.35")
+
     def test_graph(self):
         retriever.invoke.return_value = [SimpleNamespace(metadata={"section":"32"}, page_content="See 44")]
         read.return_value = [{"content":"Example policy", "metadata":{"section":"32.3"}}]

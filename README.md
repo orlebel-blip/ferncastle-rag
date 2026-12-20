@@ -34,3 +34,7 @@ Each draft gets an extra model call to check its evidence before answering. This
 ## agent-v13
 
 The retriever also includes up to eight chunks from the highest-ranked passage's chapter. This can increase token costs. The calendar tool reads the selected event from the customer's order instead of accepting a model-generated date. Draft review flags missing sources, though the model still decides which tools to use.
+
+## agent-v14
+
+A chapter lookup includes its numbered subsections. Monetary calls wait for nonempty search results in the same turn. If a reviewed answer omits a recent order total, the agent has a chance to recalculate before responding. This may add calls. Checking that a number appears does not prove that the inputs or its interpretation are correct.
