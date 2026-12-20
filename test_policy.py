@@ -44,8 +44,9 @@ class TestAgent(unittest.TestCase):
 
     def test_arithmetic(self):
         tool = make_amount_tool("owner")
+        self.rows[0]["delivery_fee"] = "2"
         result = tool.invoke(dict(order_id="A", lines=[line(1, 3, 10), line(2)],
-                                  charge=4, credit=2))
+                                  new_fee=4, include_delivery=True))
         self.assertEqual(result["lines"][0]["withheld"], "6.41")
         self.assertEqual(result["total"], "65.64")
         self.assertEqual(read.call_args.args[1], ("owner", "A", "A"))
@@ -70,7 +71,7 @@ class TestAgent(unittest.TestCase):
         read.return_value = [{"content":"Example policy"}]
         model.bind_tools.return_value.invoke.side_effect = [
             call("search_policy", query="replacement parts"), call("read_section", section="44"),
-            AIMessage(content="Done"), AIMessage(content="Follow-up")]
+            AIMessage(content="Draft"), AIMessage(content="Done"), AIMessage(content="Draft"), AIMessage(content="Follow-up")]
         chat = new_chat("alpha")
         result = chat("Are spare parts available?")
         self.assertEqual([m.name for m in result if isinstance(m, ToolMessage)],
@@ -83,7 +84,7 @@ class TestAgent(unittest.TestCase):
         read.return_value = []
         for account in ("alpha", "beta"):
             model.bind_tools.return_value.invoke.side_effect = [
-                call("get_my_orders", order_id="XYZ"), AIMessage(content="Unknown")]
+                call("get_my_orders", order_id="XYZ"), AIMessage(content="Draft"), AIMessage(content="Unknown")]
             messages = new_chat(account)("Show XYZ")
             self.assertEqual(len(messages), 4)
             self.assertEqual(read.call_args.args[1], (account, "XYZ", "XYZ"))
@@ -93,7 +94,7 @@ class TestAgent(unittest.TestCase):
     def test_recovery(self):
         read.side_effect = RuntimeError("private error detail")
         model.bind_tools.return_value.invoke.side_effect = [
-            call("get_my_orders"), AIMessage(content="Unavailable")]
+            call("get_my_orders"), AIMessage(content="Draft"), AIMessage(content="Unavailable")]
         messages = new_chat("alpha")("Check my orders")
         self.assertNotIn("private error detail", messages[-2].content)
         self.assertEqual(messages[-2].status, "error")
@@ -114,13 +115,32 @@ class TestAgent(unittest.TestCase):
             self.assertNotIn("customer_id", schema["function"]["parameters"]["properties"])
 
     def test_evaluation_isolation(self):
-        model.bind_tools.return_value.invoke.side_effect = [AIMessage(content="Example")]
+        model.bind_tools.return_value.invoke.side_effect = [AIMessage(content="Draft"), AIMessage(content="Example")]
         case = next(iter(CASES))
         result = evaluate(case, False)
         self.assertEqual(result["answer"], "Example")
         prompt = model.bind_tools.return_value.invoke.call_args.args[0]
-        self.assertEqual(prompt[-1].content, CASES[case][1])
+        self.assertEqual(prompt[-3].content, CASES[case][1])
         self.assertNotIn(CHECKS[case], str(prompt))
+
+    def test_review_uses_tools(self):
+        model.bind_tools.return_value.invoke.side_effect = [
+            AIMessage(content="Unverified"), call("calendar_days", start="2028-03-01", days=-1),
+            AIMessage(content="Draft"), AIMessage(content="Verified")]
+        messages = new_chat("sample")("What day came before March 1, 2028?")
+        self.assertEqual(len(messages), 4)
+        self.assertIn("2028-02-29", messages[-2].content)
+        self.assertEqual(messages[-1].text, "Verified")
+
+    def test_nonrefundable_cost(self):
+        self.rows[0].update(delivery_fee="7", assembly_fee="8")
+        result = make_amount_tool("owner").invoke(dict(order_id="B", lines=[line()], new_fee=3))
+        self.assertEqual(result["total"], "18.35")
+
+    def test_grouped_citations(self):
+        self.assertNotIn("Missing section citation", audit("T5", "(Sections 5.1, 5.4)"))
+        self.assertIn("Missing section citation", audit("T5", "No reference"))
+        self.assertFalse(audit("T14", "(Sections 3.1 and 11)"))
 
     def test_separation(self):
         runtime = " ".join(source(i) for i in range(3,16,2))

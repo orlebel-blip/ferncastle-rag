@@ -26,3 +26,7 @@ T12 was hardest because the answer combined line eligibility, different deductio
 ## Offline checks
 
 Install the LangGraph and langchain-openai dependencies from notebook 2 and run `python test_policy.py`. The tests exercise the graph with scripted model responses, synthetic rows and a mock retriever. They also check tool schema binding, calculation inputs, session isolation and review separation. No live service is contacted. Run the homework suite separately to measure actual model performance.
+
+## Evidence review in agent-v12
+
+Each draft gets an extra model call to check its evidence before answering. This increases latency and cost and may trigger further tool calls. It runs independently of the optional homework grader. The amount tool adds original delivery and assembly charges only when marked refundable. New fees are separate. The model still needs to select the correct terms.
