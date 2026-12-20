@@ -9,7 +9,7 @@
 3. Run notebook 1 through the search check. Run notebook 2 in a fresh session. Select **Homework tests** in Gradio. Each test starts a new conversation and uses the original question. Model calls and optional grading cost money. Save the full answers before ending the session.
 4. For T12 expand Tool evidence and capture both the order rows and retrieved policy passages. Verify each required fact manually and record failures as well as passes in [tests.md](tests.md).
 
-## Notebook 2 · ferncastle-agent-3
+## Notebook 2 · ferncastle-agent-4
 
 The graph has a single model and two nodes. Each turn starts with a structured evidence plan and semantic search. The model identifies personal requests for account lookup. With both records and policy available, it plans calculations or asks for missing sections before drafting. These planning calls add latency and API usage. Only the optional homework grader evaluates a completed answer. The interactive evidence panel pairs tool inputs and outputs by call ID.
 
@@ -23,7 +23,7 @@ The graph has a single model and two nodes. Each turn starts with a structured e
 ## Design decisions
 
 - The PDF has numbered sections. We join pages before splitting so a page break cannot truncate a definition. A recursive splitter limits chunks to 1,000 characters with up to 150 characters of overlap within a section. This preserves citation boundaries and yields 27 chunks.
-- Both notebooks use `text-embedding-3-small` with 1,536 dimensions. Supabase pgvector stores the index with HNSW and cosine search. LangChain retrieves up to six passages per query. The top two matches and requested sections expand to their chapters, increasing context and database reads to capture related terms.
+- Both notebooks use `text-embedding-3-small` with 1,536 dimensions. Supabase pgvector stores the index with HNSW and cosine search. LangChain retrieves up to six passages per query. The retriever expands relevant chapters and includes the directory entry for customer care. This adds database reads and context.
 - Sections 1.2 and 1.3 are extracted from the PDF and always supplied. They cost tokens each turn but avoid losing definitions or counting conventions on a narrow search.
 - One `gpt-4.1-mini` agent uses the two LangGraph nodes `chatbot` and `tools`. The application binds the customer to the tools and creates fresh memory on account changes. A user claiming another identity cannot override that parameter. Fixed parameterized SQL runs in read-only transactions. SQL exposes only whether a checkout note exists. This blocks instructions in free text but also hides legitimate note details.
 - The model selects relevant sections and purchases, interprets the policy and chooses any follow-up tools. It may request more evidence before answering. Each turn allows ten rounds of tool calls. The agent never receives the test checklist.
@@ -39,3 +39,5 @@ T12 was hardest because the answer combined line eligibility, different deductio
 Install the LangGraph and langchain-openai dependencies from notebook 2 and run `python test_policy.py`. The tests exercise the graph with scripted model responses, synthetic rows and a mock retriever. They also check tool schema binding, calculation inputs, session isolation and review separation. No live service is contacted. Run the homework suite separately to measure actual model performance.
 
 The calculation plan marks each line eligible or excluded independently of its fee rate. The final response separates the decision, details, limitations and references. The app checks supplied section IDs against retrieved passages. Matching an ID cannot guarantee that the model interpreted the passage correctly.
+
+The plan identifies any new fixed charge by reference to a dollar amount in the retrieved policy. Line deductions are calculated separately. The agent still has to choose the correct reference. The order query derives assembly booking from the fee as documented in the course schema.

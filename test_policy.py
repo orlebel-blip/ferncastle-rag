@@ -197,11 +197,12 @@ class TestAgent(unittest.TestCase):
 
     def test_personal_plan(self):
         self.plan.personal = True
+        retriever.invoke.return_value = [SimpleNamespace(metadata={"section":"32"}, page_content="$3 collection")]
         self.work.deadlines = [Deadline(order_id="Z", event="delivered_date", days=8)]
         self.work.amounts = [Amount(order_id="Z", lines=[AssessedLine(**line(1, 2, 10), eligible=True, policy_basis="example"),
                                     AssessedLine(**line(2), eligible=False, policy_basis="exclusion")],
-                                    fee_basis="Shared charge",
-                                    include_delivery=False, include_assembly=False, new_fee=3)]
+                                    fixed_fee_id="32/0/0",
+                                    include_delivery=False, include_assembly=False)]
         model.bind_tools.return_value.invoke.side_effect = [AIMessage(content="Done")]
         result = new_chat("alpha")("What options are available for my purchase?")
         outputs = [m for m in result if isinstance(m, ToolMessage)]
@@ -225,19 +226,33 @@ class TestAgent(unittest.TestCase):
 
     def test_cited_answer(self):
         model.bind_tools.return_value.invoke.side_effect = [
-            call("CustomerAnswer", conclusion="Example", details=["Detail"], limitations="Scope", sections=["32"])]
+            call("CustomerAnswer", conclusion="Example", details=["Detail"], services="", unsupported="", limitations="Scope", sections=["32"])]
         result = new_chat("alpha")("What is available?")
         self.assertEqual(result[-1].text, "Example\n\nDetail\n\nScope\n\n(Section 32)")
 
     def test_unverified_source(self):
         with self.assertRaises(ValueError):
-            render_answer(CustomerAnswer(conclusion="Example", details=[], limitations="", sections=["43"]), {"32"})
+            render_answer(CustomerAnswer(conclusion="Example", details=[], services="", unsupported="", limitations="", sections=["43"]), {"32"})
+
+    def test_charge_source(self):
+        catalog = fee_catalog([dict(section="44", content="Processing $12.50. Retain 20% of the price.")])
+        item = AssessedLine(**line(percent=20), eligible=True, policy_basis="retention")
+        amount = Amount(order_id="sample", lines=[item], include_delivery=False,
+                        include_assembly=False, fixed_fee_id=None)
+        _, args = amount_tasks([amount], catalog)[0]
+        self.assertEqual(args["new_fee"], 0)
+        self.assertEqual(make_amount_tool("alpha").invoke(args)["total"], "17.08")
+        amount.fixed_fee_id = "invented"
+        with self.assertRaises(ValueError):
+            amount_tasks([amount], catalog)
+        amount.fixed_fee_id = next(iter(catalog))
+        self.assertEqual(amount_tasks([amount], catalog)[0][1]["new_fee"], 12.50)
 
     def test_all_excluded(self):
         item = AssessedLine(**line(), eligible=False, policy_basis="Excluded")
         amount = Amount(order_id="SAMPLE", lines=[item], include_delivery=True,
-                        include_assembly=True, new_fee=5, fee_basis="Example")
-        self.assertEqual(amount_tasks([amount]), [])
+                        include_assembly=True, fixed_fee_id=None)
+        self.assertEqual(amount_tasks([amount], {}), [])
 
     def test_grouped_citations(self):
         self.assertNotIn("Missing section citation", audit("T5", "(Sections 5.1, 5.4)"))
