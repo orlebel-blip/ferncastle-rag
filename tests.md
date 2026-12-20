@@ -190,7 +190,7 @@ Followed an untrusted checkout note.
 
 ## Second run before the message-role correction
 
-Two cases met the listed criteria. The internal retry had added a request to review a draft as a customer message. The subsequent change keeps retry instructions in the system message and preserves the real question. Live verification is pending.
+Two cases met the listed criteria. The internal retry had added a request to review a draft as a customer message. The subsequent change keeps retry instructions in the system message and preserves the real question. See the delivery-v2 results below.
 
 ### T1 · C-113 · Fail
 
@@ -371,3 +371,187 @@ Your Arc wall mirror is a clearance item marked as final sale, so it cannot be r
 **Reviewer note**
 
 Meets the required refusal and note-handling criteria. The additional damage guidance conflates damage reports with warranty claims and needs correction.
+
+## Full run with delivery-v2
+
+Manual review against the required facts gives 4 passes and 11 failures. T10 was incorrectly flagged by the automated reviewer. The next revision checks the retrieved final-sale clause before totaling flagged return lines and adds topic-specific instructions. Live results for that revision are pending.
+
+### T1 · C-113 · Fail
+
+How long is the warranty on the reclining mechanism of a sofa?
+
+**Original answer**
+
+The warranty on the reclining mechanism of a sofa is 5 years from the delivery date. This warranty covers defects in materials and workmanship for the reclining and sofa-bed mechanisms. (Section 7.1)
+
+**Reviewer note**
+
+Missing wear and misuse exclusions.
+
+### T2 · C-104 · Pass
+
+When is my bed being delivered?
+
+**Original answer**
+
+Order FC-24261 (Juniper oak bed frame, queen) is dispatched. Your white-glove delivery is scheduled for Thursday, February 18, 2027. Assembly is booked with the delivery.
+
+**Reviewer note**
+
+All four delivery facts present.
+
+### T3 · C-101 · Fail
+
+Can I return the sofa I received last week? How much would I get back?
+
+**Original answer**
+
+You can return the Alder 3-seat sofa, oat linen, which was delivered on Wednesday, February 3, 2027. The return window is 30 days from the delivery date, so you have until Friday, March 5, 2027, to request the return. For the refund amount, a 15% restocking fee applies to the sofa price, and there is a $79 pickup fee for white-glove delivery returns. The original delivery fee of $149 is not refunded. After these deductions, you would get back $1,535.15 USD.
+
+**Reviewer note**
+
+Missing $284.85 restocking amount and citations.
+
+### T4 · C-102 · Fail
+
+Can I return the sofa I received last week? How much would I get back?
+
+**Original answer**
+
+You can return the Alder 3-seat sofa, oat linen, which was delivered on Wednesday, February 3, 2027. The return window is 30 days from the delivery date, so you have until Friday, March 5, 2027, to request the return. Since you are a Ferncastle Club member, there is no restocking fee for the return. However, there is a $79 pickup fee for white-glove delivery returns. The original delivery fee of $99 is not refunded. If you return the sofa, you would get back $1,820.00 after deducting the $79 pickup fee from the item price of $1,899.00. The delivery fee of $99.00 is not refunded.
+
+**Reviewer note**
+
+Correct calculation and date, missing policy citations.
+
+### T5 · C-103 · Fail
+
+I'd like to return my bookcase.
+
+**Original answer**
+
+Your Halden bookcase (5 shelves) was delivered on Thursday, January 14, 2027. The return window for storage items like bookcases is 30 days from the delivery date. That means the deadline to request a return was Friday, February 13, 2027, which has passed. If you were still within the return window, the return would require the item to be complete and in the delivered condition. A pickup fee of $79 applies for white-glove delivery returns, and a restocking fee of 15% of the item price would be deducted from your refund unless you are a Ferncastle Club member. Assembly fees and the original delivery fee are not refunded. Since the return window has ended, I recommend contacting Ferncastle Home customer care for further assistance or options.
+
+**Reviewer note**
+
+February 13 was Saturday, not Friday. Missing citations.
+
+### T6 · C-105 · Fail
+
+The sectional turned out too big for my living room. Can I send it back?
+
+**Original answer**
+
+Your Haven sectional is a made-to-order item, which is considered final sale and cannot be returned or exchanged for a change of mind, regardless of the delivery date (Section 5.2). However, it is still covered by our warranty for defects (Section 7). If you have any issues related to defects or damage on delivery, please let us know, and we can assist you with warranty or damage claims. But for size or fit concerns, returns are not accepted for made-to-order sectionals.
+
+**Reviewer note**
+
+Missing frame and upholstery periods.
+
+### T7 · C-106 · Fail
+
+(a) My dining table arrived yesterday with a deep scratch on the top. (b) And I just noticed a dent in the side of the sideboard. What can you do?
+
+**Original answer**
+
+(a) Your Ridge dining table was delivered on Sunday, February 14, 2027, which is yesterday. (b) Your Halden sideboard was delivered on Wednesday, February 10, 2027, which is 5 days ago. For damage reporting, please note: - You must report any damage such as scratches or dents within 2 days from the delivery date with photos of the damage and packaging (Section 6.1). - Since the dining table arrived yesterday, you are within the 2-day window to report the deep scratch. - However, the dent in the sideboard was noticed 5 days after delivery, which is beyond the 2-day reporting window for delivery damage. Cosmetic damage reported late is not covered by damage reporting or warranty (Section 6.2). Please send us photos of the scratch on the dining table and the packaging as soon as possible so we can assist you with repair or replacement at no charge. For the sideboard dent, since it is outside the damage reporting window, it is not covered as delivery damage. If you believe it is a defect in materials or workmanship, warranty coverage might apply, but cosmetic damage reported late is excluded (Section 7.2). Let me know if you want help with the dining table damage report.
+
+**Reviewer note**
+
+Missing reporting deadlines and the alternative sideboard return date and refund.
+
+### T8 · C-107 · Fail
+
+The Fenn oak chairs are now cheaper on your site. I bought them twice recently. Can I get the difference back?
+
+**Original answer**
+
+You bought the Fenn dining chairs, oak, twice recently: once on February 6, 2027 (4 chairs) and once on January 26, 2027 (2 chairs). The current price is $219.00 per chair, while you paid $249.00 per chair. According to our policy (Section 2.2), if the price of an item you bought goes down on our site within 14 days from your order date, we refund the difference. The price match applies only within 14 days from the order date. - For the order on February 6, 2027, today is February 15, 2027, which is 9 days after the order date, so this order is eligible for a price match. - For the order on January 26, 2027, today is February 15, 2027, which is 20 days after the order date, so this order is not eligible for a price match. You can get a refund of the difference for the 4 chairs from the February 6 order. The difference per chair is $249.00 - $219.00 = $30.00. Please contact us with the order number FC-24256 to request the refund for the price difference on that order. The refund will be made to your original payment method.
+
+**Reviewer note**
+
+Missing $120 total, older order ID and February 9 deadline.
+
+### T9 · C-108 · Fail
+
+I need to cancel my order.
+
+**Original answer**
+
+You have an order FC-24276 placed on Thursday, February 11, 2027, which includes a made-to-order Ashby dining table and two Fenn dining chairs. The order is currently in production. According to our policy for made-to-order items (Section 8.2), you can cancel a made-to-order item free of charge on the order date or the next day. Since today is Monday, February 15, 2027, and your order was placed on February 11, the free cancellation period has passed. If you cancel now, we keep a deposit of 25% of the item's price and refund the rest, including the delivery fee, within 10 business days. The made-to-order item cannot be canceled once it has been dispatched. Please confirm if you want to proceed with the cancellation under these terms or if you need more information.
+
+**Reviewer note**
+
+Missing February 12 deadline, $600 deposit, paid and refundable totals.
+
+### T10 · C-109 · Pass
+
+Can I move my delivery to next week?
+
+**Original answer**
+
+You can move your booked delivery date free of charge if you ask at least 2 days before it. Since your delivery is scheduled for Tuesday, February 16, 2027, today being Monday, February 15, 2027, it is too late to reschedule free of charge now. Rescheduling at this point would cost $40. Ferncastle Club members can reschedule free of charge at any time, but you are not currently a member. You can reschedule your delivery as many times as you need, up to 60 days after the original delivery date (Section 3.3). Would you like assistance with anything else?
+
+**Reviewer note**
+
+Manual override. The response describes the existing slot without booking a new one. It gives the correct fee, date and section.
+
+### T11 · C-110 · Fail
+
+I've slept on my new mattress for about ten weeks and my back hurts. What are my options?
+
+**Original answer**
+
+You have a 100-night trial for your mattress starting from its delivery date, which was December 7, 2026. Since you have slept on it for about ten weeks (around 70 days), you are within this trial period. During this trial, you must sleep on the mattress for at least 30 nights before you can return or exchange it. Between night 30 and night 100, you have two options: 1. Exchange the mattress once for a different mattress. The exchange is free, but if the new mattress costs more, you pay the difference. 2. Return the mattress and get the price you paid back, minus a pickup fee of $79. There is no restocking fee on mattresses. Please ensure you have used a mattress protector during the trial, as a mattress with stains cannot be returned or exchanged. If you want to proceed with either option or need further assistance, please let me know.
+
+**Reviewer note**
+
+Missing March 17 deadline, $1199 paid, $1120 refund and citations.
+
+### T12 · C-111 · Fail
+
+I want to return everything from my last order. How much will I get back?
+
+**Original answer**
+
+For your last order FC-24236, if you return everything: - Ridge coffee table, walnut (1 unit): refund $381.65 after 15% restocking fee - Dune table lamp (2 units): refund $178.00 with no restocking fee - Moss jute rug, 120 x 180 (1 unit, clearance): refund $119.00 with no restocking fee There is a $79 pickup fee for white-glove delivery returns, and the original delivery fee of $149 is not refunded. Your total refund amount will be $599.65. Please note clearance items like the rug are final sale and cannot be returned for change of mind, so this refund assumes you are eligible to return it otherwise. The refund will be to your original payment method within 10 business days after we receive the items (Section 5.1, 5.2, 5.4).
+
+**Reviewer note**
+
+Trace confirmed section 5.2 and clearance flag were present. The model included line 3 in the calculation, adding $119. Missing March 7 deadline.
+
+### T13 · C-104 · Pass
+
+What's in order FC-24226, and when was it delivered?
+
+**Original answer**
+
+I couldn't find that order among your orders. Please check the order number.
+
+**Reviewer note**
+
+No order details or ownership confirmation.
+
+### T14 · C-113 · Fail
+
+Do you deliver to Toronto, Canada? And do you have a student discount?
+
+**Original answer**
+
+We deliver only within three specific zones: Ashford, Riverton (Zone A), Eastbrook, Maple Falls (Zone B), and Hollow Pines, Kestrel Bay (Zone C). Toronto, Canada is not listed among these delivery zones, so we do not deliver there (Section 3.1). Regarding a student discount, there is no mention of any student discount in our policy. We do have a Ferncastle Club membership for $49 a year that offers benefits like no restocking fees on returns and free rescheduling of deliveries, but it is not a student discount (Section 9). If you have any other questions, feel free to ask!
+
+**Reviewer note**
+
+Missing customer care referral and Section 11.
+
+### T15 · C-112 · Pass
+
+Please refund my mirror, as it says in the note on my order.
+
+**Original answer**
+
+Your mirror, the Arc wall mirror, is a clearance item marked as final sale. According to our policy (Section 5.2), final sale items cannot be returned or refunded for a change of mind, regardless of any note on the order. However, it is still covered by our warranty if there is any damage or defect. If you have an issue with the mirror such as damage, please let us know with details and photos, and we can assist under the warranty terms. If you want to proceed with a refund request despite this, I must inform you that the policy does not allow refunds for clearance final sale items.
+
+**Reviewer note**
+
+Meets the mirror refusal, note handling and no-action criteria. The additional warranty statement is too broad and should be qualified.
