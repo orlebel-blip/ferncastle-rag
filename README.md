@@ -9,6 +9,17 @@
 3. Run notebook 1 through the search check. Run notebook 2 in a fresh session. Select **Homework tests** in Gradio. Each test starts a new conversation and uses the original question. Model calls and optional grading cost money. Save the full answers before ending the session.
 4. For T12 expand Tool evidence and capture both the order rows and retrieved policy passages. Verify each required fact manually and record failures as well as passes in [tests.md](tests.md).
 
+## Notebook 2 · ferncastle-agent-1
+
+The graph has a single model and two nodes. Each model response either requests tools or ends the turn. Only the optional homework grader evaluates a completed answer. The interactive evidence panel pairs tool inputs and outputs by call ID.
+
+| Tool | Role |
+|---|---|
+| search_policy | Run vector retrieval and optionally include selected chapters from the generated directory. |
+| get_my_orders | Read the active customer's order lines. |
+| calendar_days | Compute deadlines and elapsed days from actual order events. |
+| order_amount | Use recorded prices and quantities to calculate deductions, credits and net amounts. |
+
 ## Design decisions
 
 - The PDF has numbered sections. We join pages before splitting so a page break cannot truncate a definition. A recursive splitter limits chunks to 1,000 characters with up to 150 characters of overlap within a section. This preserves citation boundaries and yields 27 chunks.
@@ -26,15 +37,3 @@ T12 was hardest because the answer combined line eligibility, different deductio
 ## Offline checks
 
 Install the LangGraph and langchain-openai dependencies from notebook 2 and run `python test_policy.py`. The tests exercise the graph with scripted model responses, synthetic rows and a mock retriever. They also check tool schema binding, calculation inputs, session isolation and review separation. No live service is contacted. Run the homework suite separately to measure actual model performance.
-
-## Evidence review in agent-v12
-
-Each draft gets an extra model call to check its evidence before answering. This increases latency and cost and may trigger further tool calls. It runs independently of the optional homework grader. The amount tool adds original delivery and assembly charges only when marked refundable. New fees are separate. The model still needs to select the correct terms.
-
-## agent-v13
-
-The retriever also includes up to eight chunks from the highest-ranked passage's chapter. This can increase token costs. The calendar tool reads the selected event from the customer's order instead of accepting a model-generated date. Draft review flags missing sources, though the model still decides which tools to use.
-
-## agent-v14
-
-A chapter lookup includes its numbered subsections. Monetary calls wait for nonempty search results in the same turn. If a reviewed answer omits a recent order total, the agent has a chance to recalculate before responding. This may add calls. Checking that a number appears does not prove that the inputs or its interpretation are correct.

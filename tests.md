@@ -679,3 +679,7 @@ T5 passed. T6 missed the final-sale exclusion. The search omitted the relevant c
 ## agent-v14 offline verification
 
 16 local tests passed, including a simulated chapter lookup and recalculation after a conflicting draft. No live verdicts yet.
+
+## ferncastle-agent-1
+
+Earlier results belong to the previous architecture. This version uses one tool-calling agent with a separate optional grader. The offline suite exercises the graph, account scoping, retrieval, arithmetic, tool evidence and test isolation. The model, retriever and database are simulated. No live homework results are claimed for this version.

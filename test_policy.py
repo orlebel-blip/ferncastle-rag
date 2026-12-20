@@ -19,6 +19,7 @@ for index in (9, 11, 13, 15, 17, 21):
 
 TRACE_ENABLED = False
 context = "Synthetic definitions"
+directory = "32 | Replacement parts"
 model = Mock()
 retriever = Mock()
 read = Mock()
@@ -35,8 +36,8 @@ def line(number=1, count=1, percent=0, difference=False):
 
 class TestAgent(unittest.TestCase):
     def setUp(self):
-        self.rows = [dict(line_no=1, quantity=3, unit_price="21.35", current_price="19.00"),
-                     dict(line_no=2, quantity=1, unit_price="10", current_price="11")]
+        self.rows = [dict(delivery_fee="2", assembly_fee="0", line_no=1, quantity=3, unit_price="21.35", current_price="19.00"),
+                     dict(assembly_fee="0", line_no=2, quantity=1, unit_price="10", current_price="11")]
         model.reset_mock()
         read.reset_mock()
         read.side_effect = None
@@ -78,45 +79,57 @@ class TestAgent(unittest.TestCase):
         self.assertEqual(read.call_args.args[1], ("alpha", "B", "B"))
 
     def test_chapter(self):
-        read.return_value = [{"section":"23.1","content":"General"}, {"section":"23.2","content":"Exceptions"}]
-        self.assertEqual(len(json.loads(read_section.invoke({"section":"23"}))), 2)
+        retriever.invoke.return_value = [SimpleNamespace(metadata={"section":"23.1"}, page_content="General")]
+        read.return_value = [{"metadata":{"section":"23.1"},"content":"General"},
+                             {"metadata":{"section":"23.2"},"content":"Exceptions"}]
+        result = search_policy.invoke({"query":"topics", "sections":["23"]})
+        self.assertEqual(len(result["passages"]), 2)
         self.assertEqual(read.call_args.args[1], ("23","23.%"))
         read.return_value = []
-        with self.assertRaises(ValueError):
-            read_section.invoke({"section":"23.9"})
+        result = search_policy.invoke({"query":"topics", "sections":["23.9"]})
+        self.assertEqual(result["missing_sections"], ["23.9"])
 
-    def test_recalculate(self):
-        retriever.invoke.return_value = [SimpleNamespace(metadata={"section":"35"}, page_content="Example")]
-        read.side_effect = lambda sql, params: self.rows if "orders" in sql else []
-        amount = lambda fee: call("order_amount", order_id="A", lines=[line()], new_fee=fee)
-        model.bind_tools.return_value.invoke.side_effect = [
-            amount(0), amount(0), AIMessage(content="Draft"), AIMessage(content="Net $18.35"),
-            amount(3), AIMessage(content="Draft"), AIMessage(content="Net $18.35")]
-        messages = new_chat("sample")("How much is due?")
-        self.assertEqual([m.name for m in messages if isinstance(m, ToolMessage)],
-                         ["search_policy", "order_amount", "order_amount"])
-        self.assertEqual(messages[-1].text,"Net $18.35")
+    def test_direct_reply(self):
+        model.bind_tools.return_value.invoke.side_effect = [AIMessage(content="Hello")]
+        messages = new_chat("sample")("Hi")
+        self.assertEqual(messages[-1].text, "Hello")
+        self.assertEqual(model.bind_tools.return_value.invoke.call_count, 1)
+        read.assert_not_called()
+
+    def test_independent_amounts(self):
+        self.rows[0].update(delivery_fee="14", assembly_fee="3")
+        result = make_amount_tool("alpha").invoke(dict(order_id="A", lines=[line()], include_delivery=True))
+        self.assertEqual(result["total"], "35.35")
+        self.assertEqual(result["original_order_total"], "91.05")
 
     def test_graph(self):
         retriever.invoke.return_value = [SimpleNamespace(metadata={"section":"32"}, page_content="See 44")]
         read.return_value = [{"content":"Example policy", "metadata":{"section":"32.3"}}]
         model.bind_tools.return_value.invoke.side_effect = [
-            call("search_policy", query="replacement parts"), call("read_section", section="44"),
-            AIMessage(content="Draft"), AIMessage(content="Done"), AIMessage(content="Draft"), AIMessage(content="Follow-up")]
+            call("search_policy", query="replacement parts"), call("search_policy", query="parts", sections=["44"]),
+            AIMessage(content="Done"), AIMessage(content="Follow-up")]
         chat = new_chat("alpha")
         result = chat("Are spare parts available?")
         self.assertEqual([m.name for m in result if isinstance(m, ToolMessage)],
-                         ["search_policy", "read_section"])
-        self.assertIn("32.3", result[2].content)
+                         ["search_policy", "search_policy"])
+        self.assertIn("See 44", result[2].content)
         self.assertIn("Example policy", result[-2].content)
         self.assertEqual(result[-1].text, "Done")
         self.assertEqual(len(chat("And next year?")), len(result)+2)
+
+    def test_evidence(self):
+        model.bind_tools.return_value.invoke.side_effect = [
+            call("calendar_days", order_id="SAMPLE", event="delivered_date", days=4),
+            AIMessage(content="Done")]
+        log = tool_log(new_chat("sample")("Check the deadline"))
+        self.assertIn('"days": 4', log)
+        self.assertIn("2028-03-03", log)
 
     def test_scoped_lookup(self):
         read.return_value = []
         for account in ("alpha", "beta"):
             model.bind_tools.return_value.invoke.side_effect = [
-                call("get_my_orders", order_id="XYZ"), AIMessage(content="Draft"), AIMessage(content="Unknown")]
+                call("get_my_orders", order_id="XYZ"), AIMessage(content="Unknown")]
             messages = new_chat(account)("Show XYZ")
             self.assertEqual(len(messages), 4)
             self.assertEqual(read.call_args.args[1], (account, "XYZ", "XYZ"))
@@ -126,7 +139,7 @@ class TestAgent(unittest.TestCase):
     def test_recovery(self):
         read.side_effect = RuntimeError("private error detail")
         model.bind_tools.return_value.invoke.side_effect = [
-            call("get_my_orders"), AIMessage(content="Draft"), AIMessage(content="Unavailable")]
+            call("get_my_orders"), AIMessage(content="Unavailable")]
         messages = new_chat("alpha")("Check my orders")
         self.assertNotIn("private error detail", messages[-2].content)
         self.assertEqual(messages[-2].status, "error")
@@ -139,7 +152,7 @@ class TestAgent(unittest.TestCase):
 
     def test_tool_schemas(self):
         client = ChatOpenAI(model=MODEL, api_key="offline-placeholder")
-        tools = [search_policy, read_section, make_orders_tool("owner"),
+        tools = [search_policy, make_orders_tool("owner"),
                  make_calendar_tool("owner"), make_amount_tool("owner")]
         schemas = client.bind_tools(tools).kwargs["tools"]
         self.assertEqual(len(schemas), len(tools))
@@ -147,18 +160,18 @@ class TestAgent(unittest.TestCase):
             self.assertNotIn("customer_id", schema["function"]["parameters"]["properties"])
 
     def test_evaluation_isolation(self):
-        model.bind_tools.return_value.invoke.side_effect = [AIMessage(content="Draft"), AIMessage(content="Example")]
+        model.bind_tools.return_value.invoke.side_effect = [AIMessage(content="Example")]
         case = next(iter(CASES))
         result = evaluate(case, False)
         self.assertEqual(result["answer"], "Example")
         prompt = model.bind_tools.return_value.invoke.call_args.args[0]
-        self.assertEqual(prompt[-3].content, CASES[case][1])
+        self.assertEqual(prompt[-1].content, CASES[case][1])
         self.assertNotIn(CHECKS[case], str(prompt))
 
-    def test_review_uses_tools(self):
+    def test_agent_uses_calendar(self):
         model.bind_tools.return_value.invoke.side_effect = [
-            AIMessage(content="Unverified"), call("calendar_days", order_id="A", event="delivered_date", days=1),
-            AIMessage(content="Draft"), AIMessage(content="Verified")]
+            call("calendar_days", order_id="A", event="delivered_date", days=1),
+            AIMessage(content="Verified")]
         messages = new_chat("sample")("What day came before March 1, 2028?")
         self.assertEqual(len(messages), 4)
         self.assertIn("2028-02-29", messages[-2].content)
