@@ -39,6 +39,14 @@ class TestAgent(unittest.TestCase):
         self.rows = [dict(delivery_fee="2", assembly_fee="0", line_no=1, quantity=3, unit_price="21.35", current_price="19.00"),
                      dict(assembly_fee="0", line_no=2, quantity=1, unit_price="10", current_price="11")]
         model.reset_mock()
+        retriever.invoke.return_value = [SimpleNamespace(metadata={"section":"32"}, page_content="Reference")]
+        self.plan = EvidencePlan(personal=False, order_id="", query="general", sections=[])
+        self.work = WorkPlan(basis="Example", missing_sections=[], deadlines=[], amounts=[])
+        self.planner, self.calculator = Mock(), Mock()
+        self.planner.invoke.return_value = self.plan
+        self.calculator.invoke.return_value = self.work
+        model.with_structured_output.side_effect = lambda schema, **kwargs: {
+            EvidencePlan:self.planner, WorkPlan:self.calculator}[schema]
         read.reset_mock()
         read.side_effect = None
         self.rows[0]["delivered_date"] = date(2028, 2, 28)
@@ -89,12 +97,13 @@ class TestAgent(unittest.TestCase):
         result = search_policy.invoke({"query":"topics", "sections":["23.9"]})
         self.assertEqual(result["missing_sections"], ["23.9"])
 
-    def test_direct_reply(self):
+    def test_general_request_avoids_orders(self):
         model.bind_tools.return_value.invoke.side_effect = [AIMessage(content="Hello")]
         messages = new_chat("sample")("Hi")
         self.assertEqual(messages[-1].text, "Hello")
         self.assertEqual(model.bind_tools.return_value.invoke.call_count, 1)
         read.assert_not_called()
+        self.calculator.invoke.assert_not_called()
 
     def test_independent_amounts(self):
         self.rows[0].update(delivery_fee="14", assembly_fee="3")
@@ -106,7 +115,7 @@ class TestAgent(unittest.TestCase):
         retriever.invoke.return_value = [SimpleNamespace(metadata={"section":"32"}, page_content="See 44")]
         read.return_value = [{"content":"Example policy", "metadata":{"section":"32.3"}}]
         model.bind_tools.return_value.invoke.side_effect = [
-            call("search_policy", query="replacement parts"), call("search_policy", query="parts", sections=["44"]),
+            call("search_policy", query="parts", sections=["44"]),
             AIMessage(content="Done"), AIMessage(content="Follow-up")]
         chat = new_chat("alpha")
         result = chat("Are spare parts available?")
@@ -115,7 +124,7 @@ class TestAgent(unittest.TestCase):
         self.assertIn("See 44", result[2].content)
         self.assertIn("Example policy", result[-2].content)
         self.assertEqual(result[-1].text, "Done")
-        self.assertEqual(len(chat("And next year?")), len(result)+2)
+        self.assertEqual(len(chat("And next year?")), len(result)+4)
 
     def test_evidence(self):
         model.bind_tools.return_value.invoke.side_effect = [
@@ -126,12 +135,14 @@ class TestAgent(unittest.TestCase):
         self.assertIn("2028-03-03", log)
 
     def test_scoped_lookup(self):
+        self.plan.personal = True
+        self.plan.order_id = "XYZ"
         read.return_value = []
         for account in ("alpha", "beta"):
             model.bind_tools.return_value.invoke.side_effect = [
-                call("get_my_orders", order_id="XYZ"), AIMessage(content="Unknown")]
+                AIMessage(content="Unknown")]
             messages = new_chat(account)("Show XYZ")
-            self.assertEqual(len(messages), 4)
+            self.assertEqual(len(messages), 5)
             self.assertEqual(read.call_args.args[1], (account, "XYZ", "XYZ"))
             self.assertIn("where o.customer_id = %s", read.call_args.args[0])
             self.assertEqual(messages[-2].content, "[]")
@@ -165,7 +176,7 @@ class TestAgent(unittest.TestCase):
         result = evaluate(case, False)
         self.assertEqual(result["answer"], "Example")
         prompt = model.bind_tools.return_value.invoke.call_args.args[0]
-        self.assertEqual(prompt[-1].content, CASES[case][1])
+        self.assertEqual(self.planner.invoke.call_args.args[0][-1].content, CASES[case][1])
         self.assertNotIn(CHECKS[case], str(prompt))
 
     def test_agent_uses_calendar(self):
@@ -173,9 +184,30 @@ class TestAgent(unittest.TestCase):
             call("calendar_days", order_id="A", event="delivered_date", days=1),
             AIMessage(content="Verified")]
         messages = new_chat("sample")("What day came before March 1, 2028?")
-        self.assertEqual(len(messages), 4)
+        self.assertEqual(len(messages), 6)
         self.assertIn("2028-02-29", messages[-2].content)
         self.assertEqual(messages[-1].text, "Verified")
+
+    def test_personal_plan(self):
+        self.plan.personal = True
+        self.work.deadlines = [Deadline(order_id="Z", event="delivered_date", days=8)]
+        self.work.amounts = [Amount(order_id="Z", lines=[LineAmount(**line(1, 2, 10))],
+                                    include_delivery=False, include_assembly=False, new_fee=3)]
+        model.bind_tools.return_value.invoke.side_effect = [AIMessage(content="Done")]
+        result = new_chat("alpha")("What options are available for my purchase?")
+        outputs = [m for m in result if isinstance(m, ToolMessage)]
+        self.assertEqual([m.name for m in outputs],
+                         ["search_policy", "get_my_orders", "calendar_days", "order_amount"])
+        self.assertEqual(json.loads(outputs[-1].content)["total"], "35.43")
+        self.assertEqual(json.loads(outputs[-2].content)["end"], "2028-03-07")
+
+    def test_missing_terms(self):
+        self.plan.personal = True
+        self.work.missing_sections = ["32.6"]
+        read.side_effect = lambda sql, params: self.rows if "orders" in sql else []
+        model.bind_tools.return_value.invoke.side_effect = [AIMessage(content="Insufficient evidence")]
+        result = new_chat("alpha")("Explain my options")
+        self.assertEqual(json.loads(result[-2].content)["missing_sections"], ["32.6"])
 
     def test_nonrefundable_cost(self):
         self.rows[0].update(delivery_fee="7", assembly_fee="8")

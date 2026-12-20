@@ -9,9 +9,9 @@
 3. Run notebook 1 through the search check. Run notebook 2 in a fresh session. Select **Homework tests** in Gradio. Each test starts a new conversation and uses the original question. Model calls and optional grading cost money. Save the full answers before ending the session.
 4. For T12 expand Tool evidence and capture both the order rows and retrieved policy passages. Verify each required fact manually and record failures as well as passes in [tests.md](tests.md).
 
-## Notebook 2 · ferncastle-agent-1
+## Notebook 2 · ferncastle-agent-2
 
-The graph has a single model and two nodes. Each model response either requests tools or ends the turn. Only the optional homework grader evaluates a completed answer. The interactive evidence panel pairs tool inputs and outputs by call ID.
+The graph has a single model and two nodes. Each turn starts with a structured evidence plan and semantic search. The model identifies personal requests for account lookup. With both records and policy available, it plans calculations or asks for missing sections before drafting. These planning calls add latency and API usage. Only the optional homework grader evaluates a completed answer. The interactive evidence panel pairs tool inputs and outputs by call ID.
 
 | Tool | Role |
 |---|---|
@@ -26,7 +26,7 @@ The graph has a single model and two nodes. Each model response either requests 
 - Both notebooks use `text-embedding-3-small` with 1,536 dimensions. Supabase pgvector stores the index with HNSW and cosine search. LangChain retrieves up to six passages per query. The model can reformulate a query or fetch a full numbered section when a passage points elsewhere.
 - Sections 1.2 and 1.3 are extracted from the PDF and always supplied. They cost tokens each turn but avoid losing definitions or counting conventions on a narrow search.
 - One `gpt-4.1-mini` agent uses the two LangGraph nodes `chatbot` and `tools`. The application binds the customer to the tools and creates fresh memory on account changes. A user claiming another identity cannot override that parameter. Fixed parameterized SQL runs in read-only transactions. SQL exposes only whether a checkout note exists. This blocks instructions in free text but also hides legitimate note details.
-- The model chooses which tools to call, which purchases matter and how to interpret policy. It may request more evidence before answering. Each turn allows ten rounds of tool calls. The agent never receives the test checklist.
+- The model selects relevant sections and purchases, interprets the policy and chooses any follow-up tools. It may request more evidence before answering. Each turn allows ten rounds of tool calls. The agent never receives the test checklist.
 - Python uses calendar dates relative to February 15, 2027. The money tool reloads prices for the current customer, checks quantities and rounds deductions half up to cents. It applies shared charges once per call. The model can still choose an incorrect line, rate or charge, so review its inputs and final answer.
 - Diagnose mistakes by inspecting retrieved passages first, then the order rows, calculator arguments and final response. A missing section suggests a retrieval problem. Missing rows point to selection or query logic. If evidence is complete, check tool inputs and the final interpretation.
 
