@@ -66,7 +66,14 @@ def check():
     changed["5.1"] = changed["5.1"].replace("15%", "20%")
     changed["5.4"] = changed["5.4"].replace("$79", "$40")
     assert "Refund: $160.00" in answer([row()], policy=changed)
-    print("15 offline assertions passed")
+    sofa = answer([row(category="sofas", made_to_order=True)])
+    assert "10 years" in sofa and "2 years" in sofa and "Section 7.1" in sofa
+    assert "5 years" not in sofa
+    assert "Upholstery" not in answer([row(category="tables", clearance=True)])
+    assert "Electrical parts" in answer([row(category="lighting", clearance=True)])
+    assert warranty_terms("sofas", {}) == ""
+    assert "13 years" in warranty_terms("sofas", {"7.1": sources["7.1"].replace("10 years", "13 years")})
+    print("21 offline assertions passed")
 
 
 if __name__ == "__main__":
