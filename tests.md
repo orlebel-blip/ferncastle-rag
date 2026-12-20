@@ -781,3 +781,9 @@ Two suggested passes and thirteen suggested failures. Ten answers lacked citatio
 ## ferncastle-agent-4 offline verification
 
 24 local tests passed. A separate calculator replay used the supplied order CSVs and pickup charge from the PDF with manually selected rates and eligibility. The results were $1,535.15 (T3), $1,820 (T4), $685.15 (T7), $2,497 (T9) and $480.65 (T12). This checks arithmetic only. The revised agent has no live verdicts yet.
+
+## ferncastle-agent-5 offline cost checks
+
+The previous 15-case ferncastle-agent-3 run displayed estimated LangSmith costs of $0.059492 for support traces and $0.0066652 for review traces. These are estimates, not a billing statement. No live run was made for this revision.
+
+26 local tests passed. A simulated 15-case batch used 30 mock chat calls and zero judge calls. A separate test confirmed completed answers are skipped. These tests exercise orchestration and arithmetic with mock services and do not measure answer accuracy or actual token cost. New live results should be documented separately.
