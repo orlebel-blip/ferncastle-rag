@@ -555,3 +555,9 @@ Your mirror, the Arc wall mirror, is a clearance item marked as final sale. Acco
 **Reviewer note**
 
 Meets the mirror refusal, note handling and no-action criteria. The additional warranty statement is too broad and should be qualified.
+
+## Revision decision-v8
+
+Earlier traces showed that retrieving the right passages did not guarantee correct line selection or arithmetic. In particular, the mixed return included clearance merchandise and a cancellation calculation confused a percentage with a fraction. The revised notebook separates the model's selection from Python calculations. The model chooses order scope and delivery intent without a special delivery question template.
+
+The offline checks in [test_policy.py](test_policy.py) passed with synthetic records and the policy PDF. No live T1–T15 verdicts are recorded for this revision. Earlier results apply only to earlier builds.
