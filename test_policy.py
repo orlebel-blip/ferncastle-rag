@@ -1,89 +1,133 @@
-"""Offline tests for notebook functions. Requires pydantic 2 and pypdf."""
-import ast
+"""Run with python test_policy.py. No credentials, network, or live accounts."""
 import json
-import re
-from datetime import date, timedelta
-from decimal import Decimal, ROUND_HALF_UP
+import unittest
 from pathlib import Path
-from pypdf import PdfReader
+from types import SimpleNamespace
+from unittest.mock import Mock
 
-TODAY = date(2030, 3, 1)
 cells = json.loads(Path("2-ferncastle-chatbot.ipynb").read_text("utf8"))["cells"]
-for cell in cells:
-    if cell["cell_type"] != "code":
-        continue
-    code = "".join(cell["source"])
-    if code.startswith("%"):
-        continue
-    tree = ast.parse(code)
-    if "class Selection(" in code:
-        exec(code)
-    for fn in tree.body:
-        if isinstance(fn, ast.FunctionDef) and fn.name == "ground_terms":
-            exec(ast.get_source_segment(code, fn))
-
-pdf = PdfReader("data/Ferncastle_Home_Policy.pdf")
-text = "\n".join(page.extract_text() for page in pdf.pages)
-pieces = re.split(r"(?m)^(\d+\.\d+) ", text)
-sources = dict(zip(pieces[1::2], pieces[2::2]))
 
 
-def row(age=5, **kwargs):
-    return dict(dict(order_id="X", sku="AX", name="Desk", category="tables",
-                     quantity=2, unit_price="125", delivery_fee="12", assembly_fee="0",
-                     delivery_method="white_glove", status="delivered", note_topic="none",
-                     delivered_date=(TODAY-timedelta(days=age)).isoformat(),
-                     order_date="2030-02-21", current_price="100", made_to_order=False,
-                     clearance=False, club_member=False), **kwargs)
+def source(index):
+    return "".join(cells[index]["source"])
 
 
-def answer(rows, action="return", scope="selected", index=0, policy=sources):
-    choice = Selection(row=index, action=action, days=0, rate=0, reason="")
-    plan = Decision(scope=scope, selections=[choice], credit_delivery=True, pickup=0,
-                    damage_days=0, guidance="", sections=[])
-    return render_plan(ground_terms(plan, rows, policy), rows, policy)
+# Load definitions without initializing tracing, secrets, a database or a paid model.
+exec(source(3).split("def secret")[0].replace("import psycopg", "").replace("from psycopg.rows import dict_row", ""))
+for index in (9, 11, 13, 15, 17, 21):
+    exec(source(index))
+
+TRACE_ENABLED = False
+context = "Synthetic definitions"
+model = Mock()
+retriever = Mock()
+read = Mock()
 
 
-def check():
-    assert "Refund: $133.50" in answer([row(30)])
-    assert "unavailable" in answer([row(31)])
-    assert "Refund: $171.00" in answer([row(club_member=True)])
-    assert "Refund: $250.00" in answer([row(category="lighting", delivery_method="parcel")])
-    assert "Refund:" not in answer([row(clearance=True)])
-    assert "Refund:" not in answer([row(made_to_order=True)])
-    rows = [row(order_id="Y"), row(), row(sku="AB"), row(clearance=True)]
-    whole = answer(rows, scope="whole_order", index=1)
-    assert "Y ·" not in whole and "Refund: $346.00" in whole and "excluded" in whole
-    assert "Y ·" not in answer(rows, index=1)
-    assert answer(rows, "price_match", "repeat_purchases").count("price match deadline") == 3
-    book = row(delivery_slot="2030-03-03", delivered_date=None, status="processing")
-    assert "March 03, 2030" in answer([book], "delivery")
-    assert "Assembly" not in answer([book], "delivery")
-    assert "Assembly" in answer([dict(book, assembly_fee="25")], "delivery")
-    assert "Refund:" not in answer([row(12, category="mattresses")])
-    assert "exchange" not in answer([row(104, category="mattresses")])
-    changed = dict(sources)
-    changed["5.1"] = changed["5.1"].replace("15%", "20%")
-    changed["5.4"] = changed["5.4"].replace("$79", "$40")
-    assert "Refund: $160.00" in answer([row()], policy=changed)
-    sofa = answer([row(category="sofas", made_to_order=True)])
-    assert "10 years" in sofa and "2 years" in sofa and "Section 7.1" in sofa
-    assert "5 years" not in sofa
-    assert "Upholstery" not in answer([row(category="tables", clearance=True)])
-    assert "Electrical parts" in answer([row(category="lighting", clearance=True)])
-    assert warranty_terms("sofas", {}) == ""
-    assert "13 years" in warranty_terms("sofas", {"7.1": sources["7.1"].replace("10 years", "13 years")})
-    purchases = [row(order_id="Old", order_date="2030-01-01"),
-                 row(order_id="New", quantity=3), row(order_id="Different", sku="BX")]
-    comparison = answer(purchases, "price_match", index=1)
-    assert "Old" in comparison and "expired" in comparison
-    assert "New" in comparison and "$75.00" in comparison
-    assert "Different" not in comparison
-    limited = answer(purchases, "price_match", "restricted_purchase", index=1)
-    assert "Old" not in limited and "New" in limited
-    assert "no lower current price" in answer([row(current_price="145")], "price_match")
-    print("26 offline assertions passed")
+def call(name, **args):
+    return AIMessage(content="", tool_calls=[dict(name=name, args=args, id=str(uuid4()))])
+
+
+def line(number=1, count=1, percent=0, difference=False):
+    return dict(line_no=number, quantity=count, withheld_percent=percent,
+                subtract_current_price=difference)
+
+
+class TestAgent(unittest.TestCase):
+    def setUp(self):
+        self.rows = [dict(line_no=1, quantity=3, unit_price="21.35", current_price="19.00"),
+                     dict(line_no=2, quantity=1, unit_price="10", current_price="11")]
+        model.reset_mock()
+        read.reset_mock()
+        read.side_effect = None
+        read.return_value = self.rows
+
+    def test_arithmetic(self):
+        tool = make_amount_tool("owner")
+        result = tool.invoke(dict(order_id="A", lines=[line(1, 3, 10), line(2)],
+                                  charge=4, credit=2))
+        self.assertEqual(result["lines"][0]["withheld"], "6.41")
+        self.assertEqual(result["total"], "65.64")
+        self.assertEqual(read.call_args.args[1], ("owner", "A", "A"))
+        diff = tool.invoke(dict(order_id="B", lines=[line(1, 2, difference=True)]))
+        self.assertEqual(diff["total"], "4.70")
+
+    def test_invalid(self):
+        tool = make_amount_tool("owner")
+        for items in ([], [line(), line()], [line(3)], [line(count=4)], [line(percent=110)]):
+            with self.assertRaises(ValueError):
+                tool.invoke(dict(order_id="A", lines=items))
+        read.return_value = []
+        with self.assertRaises(ValueError):
+            tool.invoke(dict(order_id="outside", lines=[line()]))
+
+    def test_dates(self):
+        self.assertEqual(calendar_days.invoke(dict(start="2028-02-28", days=1))["end"], "2028-02-29")
+        self.assertEqual(calendar_days.invoke(dict(start="2027-02-17"))["elapsed_days"], -2)
+
+    def test_graph(self):
+        retriever.invoke.return_value = [SimpleNamespace(metadata={"section":"32"}, page_content="See 44")]
+        read.return_value = [{"content":"Example policy"}]
+        model.bind_tools.return_value.invoke.side_effect = [
+            call("search_policy", query="replacement parts"), call("read_section", section="44"),
+            AIMessage(content="Done"), AIMessage(content="Follow-up")]
+        chat = new_chat("alpha")
+        result = chat("Are spare parts available?")
+        self.assertEqual([m.name for m in result if isinstance(m, ToolMessage)],
+                         ["search_policy", "read_section"])
+        self.assertIn("Example policy", result[-2].content)
+        self.assertEqual(result[-1].text, "Done")
+        self.assertEqual(len(chat("And next year?")), len(result)+2)
+
+    def test_scoped_lookup(self):
+        read.return_value = []
+        for account in ("alpha", "beta"):
+            model.bind_tools.return_value.invoke.side_effect = [
+                call("get_my_orders", order_id="XYZ"), AIMessage(content="Unknown")]
+            messages = new_chat(account)("Show XYZ")
+            self.assertEqual(len(messages), 4)
+            self.assertEqual(read.call_args.args[1], (account, "XYZ", "XYZ"))
+            self.assertIn("where o.customer_id = %s", read.call_args.args[0])
+            self.assertEqual(messages[-2].content, "[]")
+
+    def test_recovery(self):
+        read.side_effect = RuntimeError("private error detail")
+        model.bind_tools.return_value.invoke.side_effect = [
+            call("get_my_orders"), AIMessage(content="Unavailable")]
+        messages = new_chat("alpha")("Check my orders")
+        self.assertNotIn("private error detail", messages[-2].content)
+        self.assertEqual(messages[-2].status, "error")
+
+    def test_limit(self):
+        model.bind_tools.return_value.invoke.side_effect = [
+            call("calendar_days", start="2028-05-01") for _ in range(10)]
+        result = new_chat("alpha")("Look up the date")
+        self.assertIn("could not verify", result[-1].text)
+
+    def test_tool_schemas(self):
+        client = ChatOpenAI(model=MODEL, api_key="offline-placeholder")
+        tools = [search_policy, read_section, make_orders_tool("owner"),
+                 calendar_days, make_amount_tool("owner")]
+        schemas = client.bind_tools(tools).kwargs["tools"]
+        self.assertEqual(len(schemas), len(tools))
+        for schema in schemas:
+            self.assertNotIn("customer_id", schema["function"]["parameters"]["properties"])
+
+    def test_evaluation_isolation(self):
+        model.bind_tools.return_value.invoke.side_effect = [AIMessage(content="Example")]
+        case = next(iter(CASES))
+        result = evaluate(case, False)
+        self.assertEqual(result["answer"], "Example")
+        prompt = model.bind_tools.return_value.invoke.call_args.args[0]
+        self.assertEqual(prompt[-1].content, CASES[case][1])
+        self.assertNotIn(CHECKS[case], str(prompt))
+
+    def test_separation(self):
+        runtime = " ".join(source(i) for i in range(3,16,2))
+        for name in ("CHECKS", "CASES", "REQUIRED_NUMBERS", "FC-", "C-1"):
+            self.assertNotIn(name, runtime)
+        self.assertEqual(set(CASES), set(CHECKS))
 
 
 if __name__ == "__main__":
-    check()
+    unittest.main()

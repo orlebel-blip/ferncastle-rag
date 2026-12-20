@@ -609,3 +609,7 @@ The grader suggested 14 passes and one failure. T6 correctly ruled out a change-
 ## decision-v10 offline verification
 
 Product-level price comparisons now include other purchases of the same SKU. Explicit transaction restrictions remain scoped. The local calculation reproduced both T8 deadlines and the $120 adjustment with a single selected line. All 26 offline assertions passed. Model selection and the complete live suite remain unverified for this revision.
+
+## agent-v11
+
+The support agent now selects tools and interprets policy without a question router or scenario-specific answer templates. Earlier live results describe the versions above. Offline tests exercise the graph and tools with substitutes for external services. The new version has no live verdicts yet.
