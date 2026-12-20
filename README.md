@@ -9,11 +9,11 @@
 3. Run notebook 1 through the search check. Run notebook 2 in a fresh session. Select **Homework tests** in Gradio. Each test starts a new conversation and uses the original question. Model calls and optional grading cost money. Save the full answers before ending the session.
 4. For T12 expand Tool evidence and capture both the order rows and retrieved policy passages. Verify each required fact manually and record failures as well as passes in [tests.md](tests.md).
 
-## Notebook 2 · ferncastle-agent-5
+## Notebook 2 · ferncastle-agent-5.1
 
-The first model call selects evidence. A second call reads the retrieved evidence once, drafts the answer and specifies calculations. Python renders the verified tool outputs locally. The four latest user and assistant messages provide conversational context without replaying old tool payloads. Missing evidence can result in a limited answer. The graph does not automatically retry paid calls.
+The planner selects evidence. The resolver proposes a response and calculation inputs. For account questions a second pass checks the proposed selection against the original records and retrieved policy. When calculations are needed the agent drafts its final response after the tools return. Only recent conversation and current evidence go to the model. Case IDs and grading criteria stay outside the customer agent.
 
-**Cost controls.** Live cases use at most two chat completions each plus an embedding for a new search query. Exact search embeddings are cached in memory for the runtime (64 entries). Account records are read fresh. Grading is off by default. A batch skips answered cases in the same session. Selecting a case to rerun it starts a paid request. Local checks can flag missing numbers or sources but do not give a semantic verdict.
+**Cost controls.** General questions normally use two chat calls. Personal decisions typically use three, or four when results need synthesis. No automatic correction loop runs. Exact search embeddings are cached in memory for the runtime (64 entries). Account records are read fresh. Grading is off by default. A batch skips answered cases in the same session. Selecting a case to rerun it starts a paid request. Local checks can flag missing numbers or sources but do not give a semantic verdict.
 
 | Tool | Role |
 |---|---|
@@ -25,11 +25,11 @@ The first model call selects evidence. A second call reads the retrieved evidenc
 ## Design decisions
 
 - The PDF has numbered sections. We join pages before splitting so a page break cannot truncate a definition. A recursive splitter limits chunks to 1,000 characters with up to 150 characters of overlap within a section. This preserves citation boundaries and yields 27 chunks.
-- Both notebooks use `text-embedding-3-small` with 1,536 dimensions. Supabase pgvector stores the index with HNSW and cosine search. LangChain retrieves up to six passages per query. The retriever expands relevant chapters and includes the directory entry for customer care. This adds database reads and context.
+- Both notebooks use `text-embedding-3-small` with 1,536 dimensions. Supabase pgvector stores the index with HNSW and cosine search. LangChain retrieves up to six passages per query. The retriever expands matching chapters, related headings and cross-references and includes the directory entry for customer care. This adds database reads and context.
 - Sections 1.2 and 1.3 are extracted from the PDF and always supplied. They cost tokens each turn but avoid losing definitions or counting conventions on a narrow search.
 - One `gpt-4.1-mini` agent uses the two LangGraph nodes `chatbot` and `tools`. The application binds the customer to the tools and creates fresh memory on account changes. A user claiming another identity cannot override that parameter. Fixed parameterized SQL runs in read-only transactions. SQL exposes only whether a checkout note exists. This blocks instructions in free text but also hides legitimate note details.
 - The model selects relevant sections and purchases. Only the separate grader sees expected facts.
-- Python uses calendar dates relative to February 15, 2027. The money tool reloads prices for the current customer, checks quantities and rounds deductions half up to cents. It applies shared charges once per call. The model can still choose an incorrect line, rate or charge, so review its inputs and final answer.
+- Python uses calendar dates relative to February 15, 2027. The tools reload account data, check the date snapshot and round deductions half up to cents. The graph checks evidence references, rates, quantities, date offsets, linked cutoffs and duplicate charges. Each order receives at most one amount calculation. Semantic applicability, mapping a product to a rule, and whether an option was missed still depend on the model. English wording and numeric calendar periods affect the evidence checks. Multiple simultaneous alternative payouts for one order require clarification.
 - Diagnose mistakes by inspecting retrieved passages first, then the order rows, calculator arguments and final response. A missing section suggests a retrieval problem. Missing rows point to selection or query logic. If evidence is complete, check tool inputs and the final interpretation.
 
 ## Reflection on the first run

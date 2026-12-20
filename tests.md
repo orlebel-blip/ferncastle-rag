@@ -1,5 +1,11 @@
 # Ferncastle test history
 
+## Agent 5 baseline and 5.1 verification
+
+Manual review of the previous 15 answers found six complete and nine incomplete or contradictory. Three of the five previously flagged cases met the criteria. Remaining issues included missing coverage details and alternative remedies, inconsistent dates or deductions and missing account evidence. The full answer log and private trace remain outside the public repository.
+
+Version 5.1 expands retrieval, checks evidence before calculations, synthesizes responses after tool results and rejects incomplete grader coverage. All 33 offline regression tests passed with simulated service dependencies. No post-change live results are available. These tests cannot establish semantic accuracy.
+
 ## Original run before the chatbot fixes
 
 Manual review of the supplied answers. The run traces were unavailable, so the causes of individual errors remain unverified.

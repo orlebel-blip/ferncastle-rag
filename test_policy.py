@@ -39,17 +39,18 @@ class TestAgent(unittest.TestCase):
         self.rows = [dict(delivery_fee="2", assembly_fee="0", line_no=1, quantity=3, unit_price="21.35", current_price="19.00"),
                      dict(assembly_fee="0", line_no=2, quantity=1, unit_price="10", current_price="11")]
         model.reset_mock()
-        retriever.invoke.return_value = [SimpleNamespace(metadata={"section":"32"}, page_content="Reference")]
-        self.plan = EvidencePlan(personal=False, order_id="", query="general", sections=[])
+        retriever.invoke.return_value = [SimpleNamespace(metadata={"section":"32"}, page_content="1 day from delivery")]
+        self.plan = EvidencePlan(needs_records=False,personal=False, order_id="", query="general", sections=[])
         self.work = Resolution(deadlines=[], amounts=[], answer=CustomerAnswer(
             conclusion="Example", details=[], services="", unsupported="", limitations="", sections=["32"]))
         for row in self.rows:
             row["order_id"] = "Z"
-        self.planner, self.calculator = Mock(), Mock()
+        self.planner, self.calculator, self.writer = Mock(), Mock(), Mock()
+        self.writer.invoke.return_value = self.work.answer
         self.planner.invoke.return_value = self.plan
         self.calculator.invoke.return_value = self.work
         model.with_structured_output.side_effect = lambda schema, **kwargs: {
-            EvidencePlan:self.planner, Resolution:self.calculator}[schema]
+            EvidencePlan:self.planner, Resolution:self.calculator, CustomerAnswer:self.writer}[schema]
         read.reset_mock()
         read.side_effect = None
         self.rows[0]["delivered_date"] = date(2028, 2, 28)
@@ -124,7 +125,7 @@ class TestAgent(unittest.TestCase):
         self.assertIn("My order", prompt)
         self.assertNotIn("unit_price", prompt)
         self.assertEqual(self.planner.invoke.call_count, 2)
-        self.assertEqual(self.calculator.invoke.call_count, 2)
+        self.assertEqual(self.calculator.invoke.call_count, 3)
 
     def test_scoped_lookup(self):
         self.plan.personal = True
@@ -169,7 +170,7 @@ class TestAgent(unittest.TestCase):
 
     def test_agent_uses_calendar(self):
         self.plan.personal = True
-        self.work.deadlines = [Deadline(order_id="Z", event="delivered_date", days=1, label="Event")]
+        self.work.deadlines = [Deadline(expires_lines=[],source="32",order_id="Z", event="delivered_date", days=1, label="Event")]
         messages = new_chat("sample")("Check the deadline")
         self.assertIn("2028-02-29", tool_log(messages))
         self.assertIn("February 29, 2028", messages[-1].text)
@@ -185,14 +186,14 @@ class TestAgent(unittest.TestCase):
 
     def test_no_paid_grader_in_default_suite(self):
         self.plan.personal = True
-        self.work.deadlines = [Deadline(order_id="Z", event="delivered_date", days=1, label="Check")]
+        self.work.deadlines = [Deadline(expires_lines=[],source="32",order_id="Z", event="delivered_date", days=1, label="Check")]
         for case in CASES:
             result = evaluate(case, False)
             self.assertEqual(result["status"], "Needs review")
             self.assertIn("February 29, 2028", result["answer"])
         self.assertEqual(self.planner.invoke.call_count, len(CASES))
-        self.assertEqual(self.calculator.invoke.call_count, len(CASES))
-        self.assertEqual(model.with_structured_output.call_count, 2 * len(CASES))
+        self.assertEqual(self.calculator.invoke.call_count, 2 * len(CASES))
+        self.assertEqual(model.with_structured_output.call_count, 3 * len(CASES))
 
     def test_batch(self):
         from copy import deepcopy
@@ -208,10 +209,10 @@ class TestAgent(unittest.TestCase):
 
     def test_personal_plan(self):
         self.plan.personal = True
-        retriever.invoke.return_value = [SimpleNamespace(metadata={"section":"32"}, page_content="$3 collection")]
-        self.work.deadlines = [Deadline(order_id="Z", event="delivered_date", days=8, label="Deadline")]
-        self.work.amounts = [Amount(order_id="Z", lines=[AssessedLine(**line(1, 2, 10), eligible=True, policy_basis="example"),
-                                    AssessedLine(**line(2), eligible=False, policy_basis="exclusion")],
+        retriever.invoke.return_value = [SimpleNamespace(metadata={"section":"32"}, page_content="$3 collection, 10% retained, 8 days from delivery")]
+        self.work.deadlines = [Deadline(expires_lines=[],source="32",order_id="Z", event="delivered_date", days=8, label="Deadline")]
+        self.work.amounts = [Amount(sources=["32"],order_id="Z", lines=[AssessedLine(waived=False,sources=["32"],**line(1, 2, 10), eligible=True, policy_basis="example"),
+                                    AssessedLine(waived=False,sources=["32"],**line(2), eligible=False, policy_basis="exclusion")],
                                     fixed_fee_id="32/0/0",
                                     include_delivery=False, include_assembly=False)]
 
@@ -221,7 +222,7 @@ class TestAgent(unittest.TestCase):
                          ["search_policy", "get_my_orders", "calendar_days", "order_amount"])
         self.assertIn("$35.43", result[-1].text)
         self.assertEqual(self.planner.invoke.call_count, 1)
-        self.assertEqual(self.calculator.invoke.call_count, 1)
+        self.assertEqual(self.calculator.invoke.call_count, 2)
         self.assertEqual(json.loads(outputs[-1].content)["total"], "35.43")
         self.assertEqual(json.loads(outputs[-2].content)["end"], "2028-03-07")
 
@@ -248,29 +249,101 @@ class TestAgent(unittest.TestCase):
             render_answer(CustomerAnswer(conclusion="Example", details=[], services="", unsupported="", limitations="", sections=["43"]), {"32"})
 
     def test_charge_source(self):
-        catalog = fee_catalog([dict(section="44", content="Processing $12.50. Retain 20% of the price.")])
-        item = AssessedLine(**line(percent=20), eligible=True, policy_basis="retention")
-        amount = Amount(order_id="sample", lines=[item], include_delivery=False,
+        catalog = fee_catalog([dict(section="32", content="Processing $12.50. Retain 20% of the price.")])
+        item = AssessedLine(waived=False,sources=["32"],**line(percent=20), eligible=True, policy_basis="retention")
+        amount = Amount(sources=["32"],order_id="Z", lines=[item], include_delivery=False,
                         include_assembly=False, fixed_fee_id=None)
-        _, args = amount_tasks([amount], catalog)[0]
+        _, args = amount_tasks([amount], catalog, self.rows, {"32":"Processing $12.50. Retain 20% of the price."})[0]
         self.assertEqual(args["new_fee"], 0)
         self.assertEqual(make_amount_tool("alpha").invoke(args)["total"], "17.08")
         amount.fixed_fee_id = "invented"
         with self.assertRaises(ValueError):
-            amount_tasks([amount], catalog)
+            amount_tasks([amount], catalog, self.rows, {"32":"Processing $12.50. Retain 20% of the price."})
         amount.fixed_fee_id = next(iter(catalog))
-        self.assertEqual(amount_tasks([amount], catalog)[0][1]["new_fee"], 12.50)
+        self.assertEqual(amount_tasks([amount], catalog, self.rows, {"32":"Processing $12.50. Retain 20% of the price."})[0][1]["new_fee"], 12.50)
 
     def test_all_excluded(self):
-        item = AssessedLine(**line(), eligible=False, policy_basis="Excluded")
-        amount = Amount(order_id="SAMPLE", lines=[item], include_delivery=True,
+        item = AssessedLine(waived=False,sources=["32"],**line(), eligible=False, policy_basis="Excluded")
+        amount = Amount(sources=["32"],order_id="Z", lines=[item], include_delivery=True,
                         include_assembly=True, fixed_fee_id=None)
-        self.assertEqual(amount_tasks([amount], {}), [])
+        self.assertEqual(amount_tasks([amount], {}, self.rows, {"32":"delivery assembly"}), [])
 
     def test_grouped_citations(self):
         self.assertNotIn("Missing section citation", audit("T5", "(Sections 5.1, 5.4)"))
         self.assertIn("Missing section citation", audit("T5", "No reference"))
         self.assertFalse(audit("T14", "(Sections 3.1 and 11)"))
+
+    def test_implied_ownership(self):
+        result = new_chat("owner")("I've used this product for a while. What options are available?")
+        self.assertIn("get_my_orders", tool_log(result))
+        self.assertEqual(next(c.args[1] for c in read.call_args_list if "orders" in c.args[0]), ("owner","",""))
+
+    def test_date_validation(self):
+        d = Deadline(expires_lines=[],order_id="Z", event="delivered_date", days=8, label="Deadline", source="32")
+        sources = {"32":"Within 8 days from the delivery date."}
+        args = calendar_args(d,self.rows,sources)
+        self.assertEqual(args["expected_start"], "2028-02-28")
+        self.rows[0]["delivered_date"] = date(2028,3,1)
+        with self.assertRaises(ValueError):
+            make_calendar_tool("alpha").invoke(args)
+        for period in (7,-8):
+            with self.assertRaises(ValueError):
+                calendar_args(d.model_copy(update={"days":period}),self.rows,sources)
+        with self.assertRaises(ValueError):
+            calendar_args(d,self.rows,{"32":"Within 8 days from the order date."})
+
+    def test_no_repeated_fees(self):
+        item = AssessedLine(waived=False,sources=["32"], **line(), eligible=True, policy_basis="Allowed")
+        amount = Amount(sources=["32"],order_id="Z", lines=[item], include_delivery=False,
+                        include_assembly=False, fixed_fee_id=None)
+        sources = {"32":"Collection fee of $9. Original delivery fees are not refunded."}
+        catalog = fee_catalog([dict(section="32",content=sources["32"])])
+        amount.fixed_fee_id = next(iter(catalog))
+        for batch in ([amount,amount], [amount.model_copy(update={"include_delivery":True})],
+                      [amount.model_copy(update={"lines":[item,item]})],
+                      [amount.model_copy(update={"lines":[item.model_copy(update={"quantity":4})]})],
+                      [amount.model_copy(update={"lines":[item.model_copy(update={"withheld_percent":8})]})]):
+            with self.assertRaises(ValueError):
+                amount_tasks(batch,catalog,self.rows,sources)
+        self.assertFalse(fee_catalog([dict(section="32", content="Orders above $80 qualify.")]))
+
+    def test_expired_and_waived(self):
+        self.rows[0]["delivered_date"] = TODAY - timedelta(days=9)
+        d = Deadline(expires_lines=[1],order_id="Z", event="delivered_date", days=8, label="End",source="32")
+        item = AssessedLine(waived=False,sources=["32"], **line(percent=8), eligible=True, policy_basis="Allowed")
+        amount = Amount(sources=["32"],order_id="Z", lines=[item], include_delivery=False,
+                        include_assembly=False, fixed_fee_id=None)
+        sources = {"32":"Within 8 days from the delivery date, deduct 8%."}
+        with self.assertRaises(ValueError):
+            amount_tasks([amount],{},self.rows,sources,[d])
+        self.rows[0]["delivered_date"] += timedelta(days=1)
+        self.assertTrue(amount_tasks([amount],{},self.rows,sources,[d]))
+        amount.lines[0].waived = True
+        with self.assertRaises(ValueError):
+            amount_tasks([amount],{},self.rows,sources,[d])
+
+    def test_final_conflict(self):
+        for claim in ("You get $12.00", "Your deadline is July 19, 2028", "Due 2028-07-19"):
+            with self.assertRaises(ValueError):
+                render_answer(self.work.answer.model_copy(update={"conclusion":claim}), {"32"},
+                              ["July 18, 2028. Net amount $18.00."])
+
+    def test_incomplete_review(self):
+        case = next(k for k in CASES if k not in REQUIRED_NUMBERS and len(FACTS[k]) == 2)
+        reviewer = Mock()
+        model.with_structured_output.side_effect = lambda schema: reviewer
+        for ids in ([1],[1,1],[1,2,3],[1,2,2],[]):
+            reviewer.invoke.return_value = Review(facts=[FactReview(fact_id=i,supported=True,evidence_lines=[1])
+                                                          for i in ids], contradictions=[])
+            self.assertNotEqual(assess(case,"Unable to locate it.")[0],"Suggested Pass")
+
+    def test_no_case_metadata(self):
+        case = next(iter(CASES))
+        evaluate(case,False)
+        self.assertNotIn("test_id", source(15))
+        for part in (self.planner,self.calculator):
+            self.assertNotIn(CHECKS[case],str(part.invoke.call_args))
+            self.assertNotIn("fact_id",str(part.invoke.call_args))
 
     def test_separation(self):
         runtime = " ".join(source(i) for i in range(3,16,2))
