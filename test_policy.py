@@ -51,6 +51,7 @@ class TestAgent(unittest.TestCase):
         read.side_effect = None
         self.rows[0]["delivered_date"] = date(2028, 2, 28)
         read.return_value = self.rows
+        read.side_effect = lambda sql, params: [] if "policy_chunks" in sql else read.return_value
 
     def test_arithmetic(self):
         tool = make_amount_tool("owner")
@@ -88,6 +89,7 @@ class TestAgent(unittest.TestCase):
 
     def test_chapter(self):
         retriever.invoke.return_value = [SimpleNamespace(metadata={"section":"23.1"}, page_content="General")]
+        read.side_effect = None
         read.return_value = [{"metadata":{"section":"23.1"},"content":"General"},
                              {"metadata":{"section":"23.2"},"content":"Exceptions"}]
         result = search_policy.invoke({"query":"topics", "sections":["23"]})
@@ -102,7 +104,7 @@ class TestAgent(unittest.TestCase):
         messages = new_chat("sample")("Hi")
         self.assertEqual(messages[-1].text, "Hello")
         self.assertEqual(model.bind_tools.return_value.invoke.call_count, 1)
-        read.assert_not_called()
+        self.assertFalse(any("orders" in str(c) for c in read.call_args_list))
         self.calculator.invoke.assert_not_called()
 
     def test_independent_amounts(self):
@@ -113,6 +115,7 @@ class TestAgent(unittest.TestCase):
 
     def test_graph(self):
         retriever.invoke.return_value = [SimpleNamespace(metadata={"section":"32"}, page_content="See 44")]
+        read.side_effect = None
         read.return_value = [{"content":"Example policy", "metadata":{"section":"32.3"}}]
         model.bind_tools.return_value.invoke.side_effect = [
             call("search_policy", query="parts", sections=["44"]),
@@ -143,12 +146,13 @@ class TestAgent(unittest.TestCase):
                 AIMessage(content="Unknown")]
             messages = new_chat(account)("Show XYZ")
             self.assertEqual(len(messages), 5)
-            self.assertEqual(read.call_args.args[1], (account, "XYZ", "XYZ"))
-            self.assertIn("where o.customer_id = %s", read.call_args.args[0])
+            query = next(c for c in reversed(read.call_args_list) if "orders" in c.args[0])
+            self.assertEqual(query.args[1], (account, "XYZ", "XYZ"))
+            self.assertIn("where o.customer_id = %s", query.args[0])
             self.assertEqual(messages[-2].content, "[]")
 
     def test_recovery(self):
-        read.side_effect = RuntimeError("private error detail")
+        read.side_effect = lambda sql, params: [] if "policy_chunks" in sql else (_ for _ in ()).throw(RuntimeError("private error detail"))
         model.bind_tools.return_value.invoke.side_effect = [
             call("get_my_orders"), AIMessage(content="Unavailable")]
         messages = new_chat("alpha")("Check my orders")
@@ -165,8 +169,11 @@ class TestAgent(unittest.TestCase):
         client = ChatOpenAI(model=MODEL, api_key="offline-placeholder")
         tools = [search_policy, make_orders_tool("owner"),
                  make_calendar_tool("owner"), make_amount_tool("owner")]
-        schemas = client.bind_tools(tools).kwargs["tools"]
-        self.assertEqual(len(schemas), len(tools))
+        schemas = client.bind_tools([*tools, CustomerAnswer], tool_choice="required",
+                                    parallel_tool_calls=False).kwargs["tools"]
+        client.with_structured_output(WorkPlan, method="json_schema")
+        client.with_structured_output(EvidencePlan, method="json_schema")
+        self.assertEqual(len(schemas), len(tools)+1)
         for schema in schemas:
             self.assertNotIn("customer_id", schema["function"]["parameters"]["properties"])
 
@@ -191,7 +198,9 @@ class TestAgent(unittest.TestCase):
     def test_personal_plan(self):
         self.plan.personal = True
         self.work.deadlines = [Deadline(order_id="Z", event="delivered_date", days=8)]
-        self.work.amounts = [Amount(order_id="Z", lines=[LineAmount(**line(1, 2, 10))],
+        self.work.amounts = [Amount(order_id="Z", lines=[AssessedLine(**line(1, 2, 10), eligible=True, policy_basis="example"),
+                                    AssessedLine(**line(2), eligible=False, policy_basis="exclusion")],
+                                    fee_basis="Shared charge",
                                     include_delivery=False, include_assembly=False, new_fee=3)]
         model.bind_tools.return_value.invoke.side_effect = [AIMessage(content="Done")]
         result = new_chat("alpha")("What options are available for my purchase?")
@@ -213,6 +222,22 @@ class TestAgent(unittest.TestCase):
         self.rows[0].update(delivery_fee="7", assembly_fee="8")
         result = make_amount_tool("owner").invoke(dict(order_id="B", lines=[line()], new_fee=3))
         self.assertEqual(result["total"], "18.35")
+
+    def test_cited_answer(self):
+        model.bind_tools.return_value.invoke.side_effect = [
+            call("CustomerAnswer", conclusion="Example", details=["Detail"], limitations="Scope", sections=["32"])]
+        result = new_chat("alpha")("What is available?")
+        self.assertEqual(result[-1].text, "Example\n\nDetail\n\nScope\n\n(Section 32)")
+
+    def test_unverified_source(self):
+        with self.assertRaises(ValueError):
+            render_answer(CustomerAnswer(conclusion="Example", details=[], limitations="", sections=["43"]), {"32"})
+
+    def test_all_excluded(self):
+        item = AssessedLine(**line(), eligible=False, policy_basis="Excluded")
+        amount = Amount(order_id="SAMPLE", lines=[item], include_delivery=True,
+                        include_assembly=True, new_fee=5, fee_basis="Example")
+        self.assertEqual(amount_tasks([amount]), [])
 
     def test_grouped_citations(self):
         self.assertNotIn("Missing section citation", audit("T5", "(Sections 5.1, 5.4)"))
