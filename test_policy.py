@@ -40,6 +40,7 @@ class TestAgent(unittest.TestCase):
         model.reset_mock()
         read.reset_mock()
         read.side_effect = None
+        self.rows[0]["delivered_date"] = date(2028, 2, 28)
         read.return_value = self.rows
 
     def test_arithmetic(self):
@@ -63,12 +64,22 @@ class TestAgent(unittest.TestCase):
             tool.invoke(dict(order_id="outside", lines=[line()]))
 
     def test_dates(self):
-        self.assertEqual(calendar_days.invoke(dict(start="2028-02-28", days=1))["end"], "2028-02-29")
-        self.assertEqual(calendar_days.invoke(dict(start="2027-02-17"))["elapsed_days"], -2)
+        self.assertEqual(make_calendar_tool("alpha").invoke(dict(order_id="A", event="delivered_date", days=1))["end"], "2028-02-29")
+        self.rows[0]["order_date"] = date(2027, 2, 17)
+        self.assertEqual(make_calendar_tool("alpha").invoke(dict(order_id="A", event="order_date"))["elapsed_days"], -2)
+
+    def test_missing_order_event(self):
+        calendar = make_calendar_tool("alpha")
+        with self.assertRaises(ValueError):
+            calendar.invoke(dict(order_id="A", event="delivery_slot"))
+        read.return_value = []
+        with self.assertRaises(ValueError):
+            calendar.invoke(dict(order_id="B", event="order_date"))
+        self.assertEqual(read.call_args.args[1], ("alpha", "B", "B"))
 
     def test_graph(self):
         retriever.invoke.return_value = [SimpleNamespace(metadata={"section":"32"}, page_content="See 44")]
-        read.return_value = [{"content":"Example policy"}]
+        read.return_value = [{"content":"Example policy", "metadata":{"section":"32.3"}}]
         model.bind_tools.return_value.invoke.side_effect = [
             call("search_policy", query="replacement parts"), call("read_section", section="44"),
             AIMessage(content="Draft"), AIMessage(content="Done"), AIMessage(content="Draft"), AIMessage(content="Follow-up")]
@@ -76,6 +87,7 @@ class TestAgent(unittest.TestCase):
         result = chat("Are spare parts available?")
         self.assertEqual([m.name for m in result if isinstance(m, ToolMessage)],
                          ["search_policy", "read_section"])
+        self.assertIn("32.3", result[2].content)
         self.assertIn("Example policy", result[-2].content)
         self.assertEqual(result[-1].text, "Done")
         self.assertEqual(len(chat("And next year?")), len(result)+2)
@@ -101,14 +113,14 @@ class TestAgent(unittest.TestCase):
 
     def test_limit(self):
         model.bind_tools.return_value.invoke.side_effect = [
-            call("calendar_days", start="2028-05-01") for _ in range(10)]
+            call("calendar_days", order_id="A", event="delivered_date") for _ in range(10)]
         result = new_chat("alpha")("Look up the date")
         self.assertIn("could not verify", result[-1].text)
 
     def test_tool_schemas(self):
         client = ChatOpenAI(model=MODEL, api_key="offline-placeholder")
         tools = [search_policy, read_section, make_orders_tool("owner"),
-                 calendar_days, make_amount_tool("owner")]
+                 make_calendar_tool("owner"), make_amount_tool("owner")]
         schemas = client.bind_tools(tools).kwargs["tools"]
         self.assertEqual(len(schemas), len(tools))
         for schema in schemas:
@@ -125,7 +137,7 @@ class TestAgent(unittest.TestCase):
 
     def test_review_uses_tools(self):
         model.bind_tools.return_value.invoke.side_effect = [
-            AIMessage(content="Unverified"), call("calendar_days", start="2028-03-01", days=-1),
+            AIMessage(content="Unverified"), call("calendar_days", order_id="A", event="delivered_date", days=1),
             AIMessage(content="Draft"), AIMessage(content="Verified")]
         messages = new_chat("sample")("What day came before March 1, 2028?")
         self.assertEqual(len(messages), 4)

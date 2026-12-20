@@ -30,3 +30,7 @@ Install the LangGraph and langchain-openai dependencies from notebook 2 and run 
 ## Evidence review in agent-v12
 
 Each draft gets an extra model call to check its evidence before answering. This increases latency and cost and may trigger further tool calls. It runs independently of the optional homework grader. The amount tool adds original delivery and assembly charges only when marked refundable. New fees are separate. The model still needs to select the correct terms.
+
+## agent-v13
+
+The retriever also includes up to eight chunks from the highest-ranked passage's chapter. This can increase token costs. The calendar tool reads the selected event from the customer's order instead of accepting a model-generated date. Draft review flags missing sources, though the model still decides which tools to use.
