@@ -73,7 +73,16 @@ def check():
     assert "Electrical parts" in answer([row(category="lighting", clearance=True)])
     assert warranty_terms("sofas", {}) == ""
     assert "13 years" in warranty_terms("sofas", {"7.1": sources["7.1"].replace("10 years", "13 years")})
-    print("21 offline assertions passed")
+    purchases = [row(order_id="Old", order_date="2030-01-01"),
+                 row(order_id="New", quantity=3), row(order_id="Different", sku="BX")]
+    comparison = answer(purchases, "price_match", index=1)
+    assert "Old" in comparison and "expired" in comparison
+    assert "New" in comparison and "$75.00" in comparison
+    assert "Different" not in comparison
+    limited = answer(purchases, "price_match", "restricted_purchase", index=1)
+    assert "Old" not in limited and "New" in limited
+    assert "no lower current price" in answer([row(current_price="145")], "price_match")
+    print("26 offline assertions passed")
 
 
 if __name__ == "__main__":
