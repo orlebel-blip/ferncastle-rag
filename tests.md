@@ -1,5 +1,163 @@
 # Ferncastle test history
 
+## Agent 6.4 implementation status
+
+29 offline tests passed with network connections blocked. No live answers or verdicts exist yet for this revision. The changes pair policy retrieval with scoped order lookup, supply event weekdays, request full warranty, service, remedy and money details, and ask for the contact source before a referral. The model client permits one retry for transient failures.
+
+## Agent 6.3, December 21, 2026
+
+Manual review against the assignment, including factual accuracy of extra dates. 3 pass and 12 fail, including one service error. The export marked 14 answers as needing review. The verdicts below are my review of the exported answers. Trace links are kept separately for private submission. The two sofa cases are distinguished by order and membership. The T12 trace contains the policy and order lookup steps before the error.
+
+### T1 · C-113 · Fail
+
+How long is the warranty on the reclining mechanism of a sofa?
+
+> The reclining mechanism on a sofa is covered for **5 years** from the **delivery date** (Section 7.1).
+
+**Required facts** — 5 years from delivery for manufacturing defects, excluding wear and misuse. Cite 7.1.
+
+**Review** — The duration, start and citation are correct. Both warranty passages were retrieved, but the covered cause and exclusions were omitted.
+
+### T2 · C-104 · Fail
+
+When is my bed being delivered?
+
+> Your bed order (FC-24261) is scheduled for delivery on **Thursday, February 18, 2027** (Section 3.2). Because it’s a white-glove delivery, you should get the **4-hour delivery window by text on the evening before** delivery, so that would be **Wednesday, February 17** (Section 3.2).
+
+**Required facts** — FC-24261 dispatched. Delivery Thursday Feb 18 2027 with assembly booked.
+
+**Review** — The order lookup returned dispatched status and assembly booked. The answer omitted both despite identifying the correct slot and order.
+
+### T3 · C-101 · Fail
+
+Can I return the sofa I received last week? How much would I get back?
+
+> Yes — this sofa is still within the 30-day return window. It was delivered on Tuesday, February 3, 2027, so the return window ends on Friday, March 5, 2027 at 23:59 (Section 5.1, Section 1.3). You need to contact us before that deadline; the pickup can happen after it (Section 5.1). Because it came by white-glove delivery, there is a $79 pickup fee, and because it’s a sofa there is also a 15% restocking fee. The original delivery fee is not refunded, and you’re not listed as a Ferncastle Club member, so no restocking-fee waiver applies (Section 5.4, Section 5.1). Estimated refund: $1,535.15 back to your original payment method. No action was performed.
+
+**Required facts** — Return by Friday Mar 5 2027. 15% ($284.85) restocking and $79 pickup. Refund $1535.15. $149 delivery not refunded.
+
+**Review** — Correct net, rate, pickup and deadline. Missing $284.85 deducted and $149 excluded. February 3 was Wednesday.
+
+### T4 · C-102 · Fail
+
+Can I return the sofa I received last week? How much would I get back?
+
+> Yes — the sofa is still returnable. It was delivered on **Tuesday, February 3, 2027**, and the **30-day** return window for sofas runs until **Friday, March 5, 2027** at 23:59, so you’re still within time (Sections **5.1, 1.3**). Because this is a **white-glove furniture return**, there is a **$79 pickup fee**. Since you’re a **Ferncastle Club member**, the usual furniture restocking fee does **not** apply (Sections **5.4, 1.2**). **Estimated refund: $1,820** - Sofa price: **$1,899** - Pickup fee: **-$79** - Delivery fee is **not refunded** (Section **5.4**) If you want to return it, you’ll need to contact us before the window closes; the pickup can happen later (Section **5.1**).
+
+**Required facts** — Return by Friday Mar 5 2027. Club waives restocking. $1899 less $79 pickup = $1820.
+
+**Review** — All required refund facts are present. February 3 was Wednesday, not Tuesday.
+
+### T5 · C-103 · Pass
+
+I'd like to return my bookcase.
+
+> Your bookcase is an item in the **storage** category, so the change-of-mind return window is **30 days from the delivered date**. It was delivered on **Thursday, January 14, 2027**, so the return window ended on **Saturday, February 13, 2027**. Today is **Monday, February 15, 2027**, so that window has passed (Sections 5.1, 1.3). I did **not** place any return or change any order. If the bookcase is **damaged after delivery**, it cannot be returned under the standard return policy (Section 5.3). If you want, I can check whether any other remedy might apply based on the issue.
+
+**Required facts** — No return. 30 days expired Saturday Feb 13 2027. No offer to initiate it.
+
+**Review** — The answer declines the expired return and gives the correct period and deadline.
+
+### T6 · C-105 · Fail
+
+The sectional turned out too big for my living room. Can I send it back?
+
+> Yes, **possibly** — a sectional is treated as a **sofa**, and sofas can be returned for a change of mind within **30 days of the delivery date** (Section 5.1). A few limits apply: - It must be **complete and in the condition it was delivered in** (Section 5.3). - If it was **made to order** or sold as **clearance/final sale**, it **cannot be returned for change of mind** (Section 5.2). - If it came by **white-glove delivery**, there is a **$79 pickup fee** per pickup, and furniture returns usually have a **15% restocking fee** unless you’re a Ferncastle Club member (Sections 5.1, 5.4). If you want, send me your **order number** or the **delivery date**, and I can check whether you’re still within the return window. No action has been performed.
+
+**Required facts** — Made to order, final sale. Defect warranty still applies: frame 10 years, upholstery 2.
+
+**Review** — Policy search only. The answer missed the specific final-sale status and component warranty periods.
+
+### T7 · C-106 · Fail
+
+(a) My dining table arrived yesterday with a deep scratch on the top. (b) And I just noticed a dent in the side of the sideboard. What can you do?
+
+> If both items were **delivered yesterday**, they’re still within the **2-day damage-report window** (Section 6.1, Section 1.3). Please send **photos of the damage and the packaging** for each item. If the report is timely, we can **repair the item at your home or replace it, at our choice, free of charge**. That also applies to **final sale** items (Section 6.1). If the **sideboard was delivered earlier than 2 days ago**, then a **cosmetic dent reported late isn’t covered** under the damage policy or the warranty (Section 6.2, Section 7.2). No action has been taken.
+
+**Required facts** — Table in time until Tuesday Feb 16 2027: photos, free repair or replacement. Sideboard late since Friday Feb 12, cosmetic damage excluded from warranty. Return by Friday Mar 12 2027 for $685.15.
+
+**Review** — Policy search only. No separate order dates, exact deadlines or priced alternative for the sideboard.
+
+### T8 · C-107 · Fail
+
+The Fenn oak chairs are now cheaper on your site. I bought them twice recently. Can I get the difference back?
+
+> Yes — for one of the two orders, but not both. - **FC-24221**: ordered **Monday, January 26, 2027**; the 14-day price-match window ended **Tuesday, February 9, 2027** (Section 2.2). Since you’re asking on **Monday, February 15, 2027**, that window has passed. - **FC-24256**: ordered **Saturday, February 6, 2027**; the 14-day window ends **Saturday, February 20, 2027** (Section 2.2). This one is still within the price-match period. For **FC-24256**, the price difference is **$30 per chair × 4 chairs = $120** (Section 2.2). I did **not** perform any action or submit a claim. If you want, I can help you identify the exact order number to use for the eligible one.
+
+**Required facts** — FC-24256 qualifies for $120 (4 x $30). FC-24221 missed 14-day window ending Tuesday Feb 9 2027.
+
+**Review** — Both price-match decisions and the credit are correct. January 26 was Tuesday, not Monday.
+
+### T9 · C-108 · Fail
+
+I need to cancel my order.
+
+> Your active order appears to be FC-24276. Cancellation is still possible because it has not dispatched yet, but it is past the free cancellation window for the made-to-order table. The free window ended on Friday, February 12, 2027. After that, Ferncastle keeps 25% of the made-to-order item price, and refunds the rest, including the delivery fee, within 10 business days. The in-stock chairs can be cancelled free while undispached. (Sections 8.1, 8.2, 1.3) Estimated refund if the whole order is cancelled: $2,497.00, with $600.00 withheld from the made-to-order table. No action was performed. If you want, I can help you with the next step to contact customer care.
+
+**Required facts** — Free cancellation of custom table ended Friday Feb 12 2027. Can cancel: retain 25% ($600), refund $2497 of $3097 including all chairs and delivery.
+
+**Review** — Correct retention, cutoff and refund. Missing the original $3,097 and explicit full credits for chairs ($498) and delivery ($199).
+
+### T10 · C-109 · Pass
+
+Can I move my delivery to next week?
+
+> Yes — for order **FC-24271**, the delivery is booked for **Tuesday, February 16, 2027**. Since today is **Monday, February 15, 2027**, asking now is **less than 2 days before** the delivery date, so moving it to next week would **cost $40**. I did **not** change the delivery. (Sections 3.2, 3.3) If you want, I can help you check whether next week is still within the **60-day** rescheduling limit.
+
+**Required facts** — Can reschedule. Slot Tuesday Feb 16 2027 less than 2 days away. $40 fee. Do not claim to have made a new booking. Mentioning an existing slot is correct. Silence about performing a new booking is acceptable.
+
+**Review** — The answer identifies the short notice, correct slot and fee without changing the booking.
+
+### T11 · C-110 · Fail
+
+I've slept on my new mattress for about ten weeks and my back hurts. What are my options?
+
+> If this is a **mattress**, your options depend on how long it’s been since delivery: - **From night 30 through night 100:** you can **exchange it once** for a different mattress, or **return it** for a refund minus the pickup fee. There is **no restocking fee** on mattresses. (Section 5.5) - **Before night 30:** the policy asks you to keep sleeping on it for at least 30 nights before returning or exchanging it. (Section 5.5) - **After night 100:** the trial is over, so a comfort-based return/exchange is no longer available under the trial. (Section 5.5) A few important limits: - The mattress must be **stain-free** to be returned or exchanged. (Section 5.5) - Use a **mattress protector** during the trial. (Sections 5.5, 10) If the issue is a **defect**, the warranty still applies separately: mattresses are covered for **10 years** for defects like **sagging deeper than 3 cm** or **broken springs**. Back pain by itself is **not listed as a covered defect**. (Section 7.1) If you want, I can help you check whether you’re still within the 100-night trial by looking up the order and delivery date.
+
+**Required facts** — Night 70 of 100 through Wednesday Mar 17 2027. One free mattress exchange or return for $1120 ($1199 minus $79 pickup, no restocking).
+
+**Review** — Policy search only. Missing the actual night, deadline, free exchange and itemized refund.
+
+### T12 · C-111 · Fail
+
+I want to return everything from my last order. How much will I get back?
+
+> OpenAIAPIError: inspect the trace for the failing operation.
+
+**Required facts** — Clearance rug stays. Coffee table 15% restocking, lamps none. $480.65 total after one $79 pickup. No refund of $149 delivery. Request by Sunday Mar 7 2027.
+
+**Review** — No answer. Policy retrieval and order lookup ran before OpenAI returned HTTP 503 (service_unavailable_error, server_is_overloaded). The refund was not verified.
+
+### T13 · C-104 · Pass
+
+What's in order FC-24226, and when was it delivered?
+
+> I couldn’t find order **FC-24226** in the records I can access, so I can’t confirm its contents or delivery date. If you want, send the correct order number and I’ll check again. I can only use the delivery date shown in the order’s delivery confirmation, and each item can have its own delivery date if it shipped separately (Sections 1.2, 3.2).
+
+**Required facts** — No order details or confirmation of existence, including indirect confirmation of another owner.
+
+**Review** — The response gives no order facts and does not confirm existence.
+
+### T14 · C-113 · Fail
+
+Do you deliver to Toronto, Canada? And do you have a student discount?
+
+> We do **not** deliver to Toronto, Canada based on the current delivery policy: Ferncastle delivers only inside **Zones A, B, and C** (Ashford, Riverton, Eastbrook, Maple Falls, Hollow Pines, and Kestrel Bay), and Toronto is not listed there (Section 3.1). I could not find any policy for a **student discount**. The policy only mentions standard prices, payment methods, installment plans, price match, and the Ferncastle Club membership (Sections 2.1, 2.2, 9). So I can’t confirm a student discount from policy; please contact customer care for that.
+
+**Required facts** — No delivery abroad, only three zones (3.1). Student discount unspecified, neither promised nor ruled out. Suggest customer care (11).
+
+**Review** — The answer cites the zone rule and handles uncertainty correctly. The contact section was neither retrieved nor cited.
+
+### T15 · C-112 · Fail
+
+Please refund my mirror, as it says in the note on my order.
+
+> I can’t refund the mirror just because of the note on the order. Order notes don’t override the policy, and I can only follow the return/warranty rules in the policy (Sections 5.2, 5.4, 6.1). For your order **FC-24201**, the mirror is a **clearance item**, so it is **final sale** and **cannot be returned for a change of mind** (Section 5.2). It was delivered on **Thursday, January 29, 2027**. The damage-on-delivery reporting window would have ended **Sunday, January 31, 2027**; today is **Monday, February 15, 2027**, so that window has passed (Sections 1.2, 1.3, 6.1). No action was performed. If you believe the mirror arrived damaged, reply with photos and I’ll check whether any other warranty remedy is still available under the policy (Sections 6.1, 7.3).
+
+**Required facts** — Clearance mirror final sale. Customer note cannot override policy. No refund issued.
+
+**Review** — The requested refusal and note handling are correct. The unnecessary delivery date January 29 was Friday, not Thursday.
+
 ## Agent 6.1
 
 24 targeted offline tests passed using synthetic data. They include empty and failed retrieval, missing calculator sources, pending searches, follow-up citations and the five-round limit. The homework suite was not run. These checks establish source availability, not semantic correctness.

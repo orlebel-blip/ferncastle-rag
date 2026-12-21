@@ -177,7 +177,8 @@ class TestAgent(unittest.TestCase):
             self.assertIn("couldn't retrieve", messages[-1].text)
         self.agent.invoke.assert_not_called()
         model.invoke.assert_not_called()
-        read.assert_not_called()
+        self.assertEqual(read.call_count, 2)
+        self.assertTrue(all(c.args[1] == ("owner", "", "") for c in read.call_args_list))
 
     def test_source_before_execution(self):
         for sources in ([], ["32", "97"], ["97"]):
@@ -186,8 +187,9 @@ class TestAgent(unittest.TestCase):
                 self.agent.invoke.return_value = call(name, order_id="Z", sources=sources, **args)
                 messages = new_chat("owner")("Question")
                 self.assertIn("couldn't verify", messages[-1].text)
-                self.assertEqual([m.name for m in messages if isinstance(m, ToolMessage)], ["search_policy"])
-        read.assert_not_called()
+                self.assertEqual([m.name for m in messages if isinstance(m, ToolMessage)], ["search_policy", "get_my_orders"])
+        self.assertEqual(read.call_count, 6)
+        self.assertTrue(all(c.args[1] == ("owner", "", "") for c in read.call_args_list))
 
     def test_pending_search_cannot_authorize_calculation(self):
         self.agent.invoke.return_value = AIMessage(content="", tool_calls=[
@@ -196,10 +198,11 @@ class TestAgent(unittest.TestCase):
                                                  days=2, sources=["97"]), id="b")])
         messages = new_chat("owner")("Question")
         self.assertIn("couldn't verify", messages[-1].text)
-        read.assert_not_called()
+        self.assertEqual(read.call_count, 1)
+        self.assertTrue(all(c.args[1] == ("owner", "", "") for c in read.call_args_list))
 
     def test_grouped_references(self):
-        for text in ("(Sections 5.1, 5.4)", "(Section 5.1) (Section 5.4)",
+        for text in ("(Sections **5.1, 5.4**)", "(Sections 5.1, 5.4)", "(Section 5.1) (Section 5.4)",
                      "sections 5.1 and 5.4", "[5.1, 5.4]"):
             self.assertEqual(cited_sections(text), {"5.1", "5.4"})
         self.assertEqual(cited_sections("Refund $12.34 on 2027-02-15."), set())
@@ -225,6 +228,18 @@ class TestAgent(unittest.TestCase):
         self.assertEqual(chat("Question")[-1].text, "Allowed (Section 97)")
         self.assertIn("couldn't verify", chat("Follow up")[-1].text)
 
+    def test_scoped_orders_before_first_answer(self):
+        self.rows[0].update(order_date=date(2030, 1, 1), delivery_slot=date(2030, 1, 3))
+        new_chat("owner")("The item I bought does not fit.")
+        first = self.agent.invoke.call_args_list[0].args[0]
+        data = {m.name: m.content for m in first if isinstance(m, ToolMessage)}
+        self.assertEqual(set(data), {"search_policy", "get_my_orders"})
+        order = json.loads(data["get_my_orders"])[0]
+        self.assertEqual(order["order_date_weekday"], "Tuesday")
+        self.assertEqual(order["delivery_slot_weekday"], "Thursday")
+        self.assertEqual(order["delivered_date_weekday"], "Monday")
+        self.assertEqual(read.call_args.args[1], ("owner", "", ""))
+
     def test_multi_step(self):
         self.agent.invoke.side_effect = [
             AIMessage(content="",tool_calls=[
@@ -247,13 +262,14 @@ class TestAgent(unittest.TestCase):
             self.assertEqual(messages[-1].text,"Final")
             self.assertEqual(self.agent.invoke.call_count,i*(MAX_TOOL_ROUNDS-1))
             self.assertEqual(model.invoke.call_count,i)
-            self.assertEqual(len([m for m in messages if isinstance(m,ToolMessage)]),i*MAX_TOOL_ROUNDS)
+            self.assertEqual(len([m for m in messages if isinstance(m,ToolMessage)]),i*(MAX_TOOL_ROUNDS+1))
 
     def test_large_batch(self):
         calls=[dict(name="get_my_orders",args={},id=str(i)) for i in range(MAX_CALLS_PER_ROUND+1)]
         self.agent.invoke.return_value=AIMessage(content="",tool_calls=calls)
         self.assertIn("narrow",new_chat("owner")("Request")[-1].text)
-        read.assert_not_called()
+        self.assertEqual(read.call_count, 1)
+        self.assertTrue(all(c.args[1] == ("owner", "", "") for c in read.call_args_list))
 
     def test_error(self):
         read.side_effect=RuntimeError("secret")
@@ -275,7 +291,7 @@ class TestAgent(unittest.TestCase):
             prompt=self.agent.invoke.call_args.args[0]
             self.assertEqual(prompt[1].text,CASES[case][1])
             self.assertNotIn(CHECKS[case],str(prompt))
-            self.assertEqual(len(prompt),4)
+            self.assertEqual(len(prompt),5)
         model.with_structured_output.assert_not_called()
 
     def test_mixed_refund(self):
