@@ -125,7 +125,7 @@ class TestAgent(unittest.TestCase):
         self.assertIn("My order", prompt)
         self.assertNotIn("unit_price", prompt)
         self.assertEqual(self.planner.invoke.call_count, 2)
-        self.assertEqual(self.calculator.invoke.call_count, 3)
+        self.assertEqual(self.calculator.invoke.call_count, 2)
 
     def test_scoped_lookup(self):
         self.plan.personal = True
@@ -192,7 +192,7 @@ class TestAgent(unittest.TestCase):
             self.assertEqual(result["status"], "Needs review")
             self.assertIn("February 29, 2028", result["answer"])
         self.assertEqual(self.planner.invoke.call_count, len(CASES))
-        self.assertEqual(self.calculator.invoke.call_count, 2 * len(CASES))
+        self.assertEqual(self.calculator.invoke.call_count, len(CASES))
         self.assertEqual(model.with_structured_output.call_count, 3 * len(CASES))
 
     def test_batch(self):
@@ -222,7 +222,7 @@ class TestAgent(unittest.TestCase):
                          ["search_policy", "get_my_orders", "calendar_days", "order_amount"])
         self.assertIn("$35.43", result[-1].text)
         self.assertEqual(self.planner.invoke.call_count, 1)
-        self.assertEqual(self.calculator.invoke.call_count, 2)
+        self.assertEqual(self.calculator.invoke.call_count, 1)
         self.assertEqual(json.loads(outputs[-1].content)["total"], "35.43")
         self.assertEqual(json.loads(outputs[-2].content)["end"], "2028-03-07")
 
@@ -385,6 +385,42 @@ class TestAgent(unittest.TestCase):
         self.assertIn("Unknown answer section", result["reason"])
         self.assertIn("Validation stopped", result["evidence"])
         self.assertNotIn("Unknown answer section", result["answer"])
+
+    def test_fixed_today_and_account_dates(self):
+        self.assertEqual(TODAY, date(2027, 2, 15))
+        self.assertNotIn("date.today(", "".join(source(i) for i in range(3,16,2)))
+        self.plan.personal = True
+        self.work.deadlines = [Deadline(expires_lines=[],source="32",order_id="Z",
+                                        event="delivered_date",days=1,label="Window")]
+        self.rows[0]["order_date"] = TODAY - timedelta(days=6)
+        self.work.answer.conclusion = f"Today is {TODAY}. Ordered on {self.rows[0]['order_date']}."
+        result = new_chat("sample")("My options")
+        self.assertIn(self.work.answer.conclusion, result[-1].text)
+        self.assertIn("February 29, 2028", result[-1].text)
+
+    def test_ineligible_is_not_a_deduction(self):
+        excluded = AssessedLine(waived=False,sources=["32"],**line(percent=100),
+                                eligible=False,policy_basis="Not eligible")
+        amount = Amount(sources=[],order_id="Z",lines=[excluded],include_delivery=False,
+                        include_assembly=False,fixed_fee_id=None)
+        rules = {"32":"Excluded", "33":"A separate 7% fee"}
+        self.assertEqual(amount_tasks([amount],{},self.rows,rules),[])
+        amount.lines.append(AssessedLine(waived=False,sources=["33"],**line(number=2,percent=7),
+                                         eligible=True,policy_basis="Allowed"))
+        amount.sources = ["33"]
+        args = amount_tasks([amount],{},self.rows,rules)[0][1]
+        self.assertEqual([r["line_no"] for r in args["lines"]],[2])
+        self.assertEqual(make_amount_tool("sample").invoke(args)["total"],"9.30")
+
+    def test_processing_is_not_eligibility(self):
+        self.rows[0]["order_date"] = TODAY - timedelta(days=4)
+        d = Deadline(expires_lines=[], source="32", order_id="Z",
+                     event="order_date", days=1, label="Window")
+        terms = {"32":"On the order date or next day. Payment in 6 business days."}
+        args = calendar_args(d,self.rows,terms)
+        self.assertEqual(make_calendar_tool("user").invoke(args)["end"],str(TODAY-timedelta(days=3)))
+        with self.assertRaises(ValueError):
+            calendar_args(d.model_copy(update={"days":6}), self.rows,terms)
 
     def test_separation(self):
         runtime = " ".join(source(i) for i in range(3,16,2))

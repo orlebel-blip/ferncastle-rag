@@ -9,11 +9,11 @@
 3. Run notebook 1 through the search check. Run notebook 2 in a fresh session. Select **Homework tests** in Gradio. Each test starts a new conversation and uses the original question. Model calls and optional grading cost money. Save the full answers before ending the session.
 4. For T12 expand Tool evidence and capture both the order rows and retrieved policy passages. Verify each required fact manually and record failures as well as passes in [tests.md](tests.md).
 
-## Notebook 2 · ferncastle-agent-5.2
+## Notebook 2 · ferncastle-agent-5.3
 
-The planner selects evidence. The resolver proposes a response and calculation inputs. For account questions a second pass checks the proposed selection against the original records and retrieved policy. When calculations are needed the agent drafts its final response after the tools return. Only recent conversation and current evidence go to the model. Case IDs and grading criteria stay outside the customer agent.
+The planner selects evidence. The resolver proposes a response and calculation inputs. For account questions the resolver gets one correction attempt only if local checks reject its proposed inputs. When calculations are needed the agent drafts its final response after the tools return. Only recent conversation and current evidence go to the model. Case IDs and grading criteria stay outside the customer agent.
 
-**Cost controls.** General questions normally use two chat calls. Personal decisions typically use three, or four when results need synthesis. No automatic correction loop runs. Exact search embeddings are cached in memory for the runtime (64 entries). Account records are read fresh. Grading is off by default. A batch skips answered cases in the same session. Selecting a case to rerun it starts a paid request. Local checks can flag missing numbers or sources but do not give a semantic verdict.
+**Cost controls.** General questions normally use two chat calls. Personal requests use two chat calls plus one for synthesis when calculations run. An unsupported proposal may require one correction call. Exact search embeddings are cached in memory for the runtime (64 entries). Account records are read fresh. Grading is off by default. A batch skips answered cases in the same session. Selecting a case to rerun it starts a paid request. Local checks can flag missing numbers or sources but do not give a semantic verdict.
 
 | Tool | Role |
 |---|---|

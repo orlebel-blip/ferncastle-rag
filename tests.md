@@ -1,5 +1,11 @@
 # Ferncastle test history
 
+## Agent 5.3 · targeted checks only
+
+The supplied batch had four substantive answers and eleven validation failures. Seven involved dates, three withholding and one a duration. Pre-validation drafts were unavailable. The date check previously ignored the fixed reference date and order dates absent from the formatted calculation. Excluded lines were incorrectly checked for a percentage. The cancellation rule separates a next-day cutoff from a business-day processing period.
+
+40 local unit tests passed, skipping the simulated full batch. Three offline tool checks using the original CSV and PDF with scripted decisions verified the return calculation, exclusion from payment and cancellation calculation. These checks do not exercise live retrieval or model decisions. No live cases or full batch were run. Require one successful live case from each error group before running the full batch.
+
 ## Follow-up after 5.1
 
 Manual review of the next supplied batch found 2 complete answers, 1 incomplete coverage answer and 12 generic fallbacks. The batch does not identify the failing validation stage. The private responses stay local. Version 5.2 normalizes citations, registers shared policy sources, reports validation failures to the reviewer and compares formatted calculations by value. All 38 local tests passed with simulated dependencies. No new live run was performed.
