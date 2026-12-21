@@ -1,5 +1,9 @@
 # Ferncastle test history
 
+## Agent 6.1
+
+24 targeted offline tests passed using synthetic data. They include empty and failed retrieval, missing calculator sources, pending searches, follow-up citations and the five-round limit. The homework suite was not run. These checks establish source availability, not semantic correctness.
+
 ## Agent 6 · offline checks only
 
 All 22 local tests passed. They cover the four tool schemas, account scoping, separate conversations, arithmetic, date boundaries, tool failures, bounded execution and separation of grading from customer prompts. Scripted model replies exercise the test harness, not the correctness of answers to the 15 homework questions. The previous results below are historical. No live run, new T12 trace or final grading has been performed for this version.

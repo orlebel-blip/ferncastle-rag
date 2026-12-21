@@ -9,7 +9,7 @@
 3. Run notebook 1 through the search check. Run notebook 2 in a fresh session. Select **Homework tests** in Gradio. Each test starts a new conversation and uses the original question. Model calls and optional grading cost money. Save the full answers before ending the session.
 4. For T12 expand Tool evidence and capture both the order rows and retrieved policy passages. Verify each required fact manually and record failures as well as passes in [tests.md](tests.md).
 
-## Notebook 2 · ferncastle-agent-6
+## Notebook 2 · ferncastle-agent-6.1
 
 [Version 5.4 backup](https://github.com/orlebel-blip/ferncastle-rag/tree/ferncastle-agent-5.4)
 
@@ -23,7 +23,7 @@ flowchart LR
     C -->|answer| E([End])
 ```
 
-Each user message allows up to three tool rounds, up to eight calls per round and at most four chat completions. A larger batch is declined before execution. In the last completion the model has no tools. Each new search query also uses an embedding. Exact query embeddings are cached for the session. The optional grader adds a separate call only when selected. The homework suite skips completed answers in the current session.
+Each user message allows up to five tool rounds, up to eight calls per round and at most five chat completions. Round one automatically searches the policy before the first model call. Empty or failed initial retrieval stops the turn. Both calculators require section IDs already retrieved this turn. Citations use (Section x.y) from current results or the shared policy context. A larger batch is declined before execution. In the last completion the model has no tools. Each new search query also uses an embedding. Exact query embeddings are cached for the session. The optional grader adds a separate call only when selected. The homework suite skips completed answers in the current session.
 
 | Tool | Role |
 |---|---|

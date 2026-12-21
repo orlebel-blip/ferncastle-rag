@@ -38,6 +38,7 @@ class TestAgent(unittest.TestCase):
         self.rows = [dict(delivery_fee="2", assembly_fee="0", line_no=1, quantity=3, unit_price="21.35", current_price="19.00"),
                      dict(assembly_fee="0", line_no=2, quantity=1, unit_price="10", current_price="11")]
         model.reset_mock()
+        retriever.invoke.reset_mock(side_effect=True)
         retriever.invoke.return_value = [SimpleNamespace(metadata={"section":"32"}, page_content="Reference")]
         self.agent = Mock()
         model.bind_tools.return_value = self.agent
@@ -55,40 +56,40 @@ class TestAgent(unittest.TestCase):
     def test_arithmetic(self):
         tool = make_amount_tool("owner")
         self.rows[0]["delivery_fee"] = "2"
-        result = tool.invoke(dict(order_id="A", lines=[line(1, 3, 10), line(2)],
+        result = tool.invoke(dict(sources=["32"],order_id="A", lines=[line(1, 3, 10), line(2)],
                                   new_fee=4, include_delivery=True))
         self.assertEqual(result["lines"][0]["withheld"], "6.41")
         self.assertEqual(result["total"], "65.64")
         self.assertEqual(read.call_args.args[1], ("owner", "A", "A"))
-        diff = tool.invoke(dict(order_id="B", lines=[line(1, 2, difference=True)]))
+        diff = tool.invoke(dict(sources=["32"],order_id="B", lines=[line(1, 2, difference=True)]))
         self.assertEqual(diff["total"], "4.70")
 
     def test_invalid(self):
         tool = make_amount_tool("owner")
         for items in ([], [line(), line()], [line(3)], [line(count=4)], [line(percent=110)]):
             with self.assertRaises(ValueError):
-                tool.invoke(dict(order_id="A", lines=items))
+                tool.invoke(dict(sources=["32"],order_id="A", lines=items))
         read.return_value = []
         with self.assertRaises(ValueError):
-            tool.invoke(dict(order_id="outside", lines=[line()]))
+            tool.invoke(dict(sources=["32"],order_id="outside", lines=[line()]))
 
     def test_dates(self):
-        self.assertEqual(make_calendar_tool("alpha").invoke(dict(order_id="A", event="delivered_date", days=1))["end"], "2028-02-29")
+        self.assertEqual(make_calendar_tool("alpha").invoke(dict(sources=["32"],order_id="A", event="delivered_date", days=1))["end"], "2028-02-29")
         self.rows[0]["order_date"] = date(2027, 2, 17)
-        self.assertEqual(make_calendar_tool("alpha").invoke(dict(order_id="A", event="order_date"))["elapsed_days"], -2)
+        self.assertEqual(make_calendar_tool("alpha").invoke(dict(sources=["32"],order_id="A", event="order_date"))["elapsed_days"], -2)
 
     def test_missing_order_event(self):
         calendar = make_calendar_tool("alpha")
         with self.assertRaises(ValueError):
-            calendar.invoke(dict(order_id="A", event="delivery_slot"))
+            calendar.invoke(dict(sources=["32"],order_id="A", event="delivery_slot"))
         read.return_value = []
         with self.assertRaises(ValueError):
-            calendar.invoke(dict(order_id="B", event="order_date"))
+            calendar.invoke(dict(sources=["32"],order_id="B", event="order_date"))
         self.assertEqual(read.call_args.args[1], ("alpha", "B", "B"))
 
     def test_independent_amounts(self):
         self.rows[0].update(delivery_fee="14", assembly_fee="3")
-        result = make_amount_tool("alpha").invoke(dict(order_id="A", lines=[line()], include_delivery=True))
+        result = make_amount_tool("alpha").invoke(dict(sources=["32"],order_id="A", lines=[line()], include_delivery=True))
         self.assertEqual(result["total"], "35.35")
         self.assertEqual(result["original_order_total"], "91.05")
 
@@ -115,7 +116,7 @@ class TestAgent(unittest.TestCase):
 
     def test_nonrefundable_cost(self):
         self.rows[0].update(delivery_fee="7", assembly_fee="8")
-        result = make_amount_tool("owner").invoke(dict(order_id="B", lines=[line()], new_fee=3))
+        result = make_amount_tool("owner").invoke(dict(sources=["32"],order_id="B", lines=[line()], new_fee=3))
         self.assertEqual(result["total"], "18.35")
 
     def test_incomplete_review(self):
@@ -151,7 +152,7 @@ class TestAgent(unittest.TestCase):
             for factory,kwargs in [(make_orders_tool,{}),(make_calendar_tool,{"event":"order_date"}),
                                    (make_amount_tool,{"lines":[line()]})]:
                 tool = factory(customer)
-                args = dict(order_id="foreign", customer_id="intruder", **kwargs)
+                args = dict(sources=["32"],order_id="foreign", customer_id="intruder", **kwargs)
                 if not kwargs:
                     self.assertEqual(tool.invoke(args),"[]")
                 else:
@@ -169,12 +170,50 @@ class TestAgent(unittest.TestCase):
         self.assertEqual(search_policy.invoke({"query":"terms"}),"[Section 32] Reference")
         retriever.invoke.assert_called_with("terms")
 
+    def test_missing_retrieval(self):
+        retriever.invoke.side_effect = [[], RuntimeError("unavailable")]
+        for _ in range(2):
+            messages = new_chat("owner")("Question")
+            self.assertIn("couldn't retrieve", messages[-1].text)
+        self.agent.invoke.assert_not_called()
+        model.invoke.assert_not_called()
+        read.assert_not_called()
+
+    def test_source_before_execution(self):
+        for sources in ([], ["32", "97"], ["97"]):
+            for name, args in [("order_amount", dict(lines=[line()])),
+                               ("calendar_days", dict(event="delivered_date", days=2))]:
+                self.agent.invoke.return_value = call(name, order_id="Z", sources=sources, **args)
+                messages = new_chat("owner")("Question")
+                self.assertIn("couldn't verify", messages[-1].text)
+                self.assertEqual([m.name for m in messages if isinstance(m, ToolMessage)], ["search_policy"])
+        read.assert_not_called()
+
+    def test_pending_search_cannot_authorize_calculation(self):
+        self.agent.invoke.return_value = AIMessage(content="", tool_calls=[
+            dict(name="search_policy", args={"query":"exception"}, id="a"),
+            dict(name="calendar_days", args=dict(order_id="Z", event="delivered_date",
+                                                 days=2, sources=["97"]), id="b")])
+        messages = new_chat("owner")("Question")
+        self.assertIn("couldn't verify", messages[-1].text)
+        read.assert_not_called()
+
+    def test_followup_sources(self):
+        retriever.invoke.side_effect = [[SimpleNamespace(metadata={"section": x}, page_content="Rule")]
+                                        for x in ("32", "97", "32")]
+        self.agent.invoke.side_effect = [call("search_policy", query="exception"),
+                                         AIMessage(content="Allowed (Section 97)"),
+                                         AIMessage(content="Unsupported (Sections 32 and 97)")]
+        chat = new_chat("owner")
+        self.assertEqual(chat("Question")[-1].text, "Allowed (Section 97)")
+        self.assertIn("couldn't verify", chat("Follow up")[-1].text)
+
     def test_multi_step(self):
         self.agent.invoke.side_effect = [
             AIMessage(content="",tool_calls=[
                 dict(name="search_policy",args={"query":"terms"},id="a"),
                 dict(name="get_my_orders",args={"order_id":"Z"},id="b")]),
-            call("order_amount",order_id="Z",lines=[line()],new_fee=3),
+            call("order_amount",sources=["32"],order_id="Z",lines=[line()],new_fee=3),
             AIMessage(content="One response (Section 32)")]
         messages = new_chat("alpha")("My order")
         self.assertEqual(messages[-1].text,"One response (Section 32)")
@@ -189,7 +228,7 @@ class TestAgent(unittest.TestCase):
         for i in (1,2):
             messages = chat("Question")
             self.assertEqual(messages[-1].text,"Final")
-            self.assertEqual(self.agent.invoke.call_count,i*MAX_TOOL_ROUNDS)
+            self.assertEqual(self.agent.invoke.call_count,i*(MAX_TOOL_ROUNDS-1))
             self.assertEqual(model.invoke.call_count,i)
             self.assertEqual(len([m for m in messages if isinstance(m,ToolMessage)]),i*MAX_TOOL_ROUNDS)
 
@@ -217,29 +256,29 @@ class TestAgent(unittest.TestCase):
         for case in CASES:
             self.assertEqual(evaluate(case,False)["status"],"Needs review")
             prompt=self.agent.invoke.call_args.args[0]
-            self.assertEqual(prompt[-1].text,CASES[case][1])
+            self.assertEqual(prompt[1].text,CASES[case][1])
             self.assertNotIn(CHECKS[case],str(prompt))
-            self.assertEqual(len(prompt),2)
+            self.assertEqual(len(prompt),4)
         model.with_structured_output.assert_not_called()
 
     def test_mixed_refund(self):
         rows = self.rows+[dict(line_no=3,unit_price="500",quantity=1,assembly_fee="0")]
         read.return_value=rows
-        result=make_amount_tool("owner").invoke(dict(order_id="Z",lines=[line(1,2,10),line(2)],new_fee=5))
+        result=make_amount_tool("owner").invoke(dict(sources=["32"],order_id="Z",lines=[line(1,2,10),line(2)],new_fee=5))
         self.assertEqual(result["total"],"43.43")
         self.assertEqual(len(result["lines"]),2)
 
     def test_partial_credit(self):
-        result=make_amount_tool("owner").invoke(dict(order_id="Z",lines=[line(1,1,20),line(2)],include_delivery=True))
+        result=make_amount_tool("owner").invoke(dict(sources=["32"],order_id="Z",lines=[line(1,1,20),line(2)],include_delivery=True))
         self.assertEqual(result["total"],"29.08")
         self.assertEqual(result["delivery_credit"],"2.00")
 
     def test_price_floor_and_fee(self):
         tool=make_amount_tool("owner")
-        self.assertEqual(tool.invoke(dict(order_id="Z",lines=[line(2,difference=True)]))["total"],"0.00")
+        self.assertEqual(tool.invoke(dict(sources=["32"],order_id="Z",lines=[line(2,difference=True)]))["total"],"0.00")
         for fee in [-1,float("inf"),float("nan")]:
             with self.assertRaises(ValueError):
-                tool.invoke(dict(order_id="Z",lines=[line()],new_fee=fee))
+                tool.invoke(dict(sources=["32"],order_id="Z",lines=[line()],new_fee=fee))
 
     def test_calendar_offsets(self):
         self.assertEqual(TODAY,date(2027,2,15))
@@ -247,7 +286,7 @@ class TestAgent(unittest.TestCase):
         self.rows[0]["delivery_slot"]=TODAY+timedelta(days=2)
         tool=make_calendar_tool("owner")
         for offset in [-3,-2,1,0]:
-            d=tool.invoke(dict(order_id="Z",event="delivery_slot",days=offset))
+            d=tool.invoke(dict(sources=["32"],order_id="Z",event="delivery_slot",days=offset))
             self.assertEqual(d["days_until_end"],2+offset)
             self.assertEqual(d["elapsed_days"],-2)
 
