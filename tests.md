@@ -1,5 +1,9 @@
 # Ferncastle test history
 
+## Agent 6.6 - offline verification only
+
+39 local tests passed with socket connections blocked. Tests include a completed minimum wait alongside an active deadline, parent and sibling citations, and a structured answer with no extra model call. The local LangChain payload check confirmed the answer schema and medium reasoning with and without tools. No live run or grade is claimed for this revision.
+
 ## Agent 6.5 - offline verification only
 
 35 local tests passed with network connections blocked. An additional offline check used the original PDF and simulated policy lookup to follow references to warranty and fees. No live answers or new grades are available. The changes follow linked policy text, search for alternatives after a missed deadline and record item eligibility before calculation.

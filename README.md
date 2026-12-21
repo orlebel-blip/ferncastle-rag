@@ -9,7 +9,7 @@
 3. Run notebook 1 through the search check. Run notebook 2 in a fresh session. Select **Homework tests** in Gradio. Each test starts a new conversation and uses the original question. Model calls and optional grading cost money. Save the full answers before ending the session.
 4. For T12 expand Tool evidence and capture both the order rows and retrieved policy passages. Verify each required fact manually and record failures as well as passes in [tests.md](tests.md).
 
-## Notebook 2 · ferncastle-agent-6.5
+## Notebook 2 · ferncastle-agent-6.6
 
 [Version 5.4 backup](https://github.com/orlebel-blip/ferncastle-rag/tree/ferncastle-agent-5.4)
 
@@ -37,7 +37,7 @@ Each user message allows up to five tool rounds, up to eight calls per round and
 - The PDF has numbered sections. We join pages before splitting so a page break cannot truncate a definition. A recursive splitter limits chunks to 1,000 characters with up to 150 characters of overlap within a section. This preserves citation boundaries and yields 27 chunks.
 - Both notebooks use `text-embedding-3-small` with 1,536 dimensions. Supabase pgvector stores the index with HNSW and cosine search. LangChain retrieves up to six semantic matches per query. A single read-only lookup follows explicit section references in these matches within the same PDF. It adds at most eight distinct passages, without recursively expanding their links or embedding them again. Additional focused searches can retrieve exceptions or alternatives. No chapter is automatically added to every query.
 - Sections 1.2 and 1.3 are extracted from the PDF and always supplied. They cost tokens each turn but avoid losing definitions or counting conventions on a narrow search.
-- One `gpt-5.4-mini` agent (Responses API, low reasoning effort) uses the two LangGraph nodes `chatbot` and `tools`. The application binds the customer to the tools and creates fresh memory on account changes. A user claiming another identity cannot override that parameter. Fixed parameterized SQL runs in read-only transactions. SQL exposes only whether a checkout note exists. This blocks instructions in free text but also hides legitimate note details.
+- One `gpt-5.4-mini` agent (Responses API, medium reasoning effort) uses the two LangGraph nodes `chatbot` and `tools`. The application binds the customer to the tools and creates fresh memory on account changes. A user claiming another identity cannot override that parameter. Fixed parameterized SQL runs in read-only transactions. SQL exposes only whether a checkout note exists. This blocks instructions in free text but also hides legitimate note details.
 - The model selects relevant sections and purchases. Only the separate grader sees expected facts.
 - Python supplies weekdays for source events and computes calendar offsets relative to the recorded event and compares dates with February 15, 2027. Money uses Decimal with half-up cent rounding. Both calculators reload the scoped order. The agent must still select the correct event, terms, items, rates, credits and fees from evidence. Arithmetic tests cannot verify that judgment.
 - Use Tool evidence or the private LangSmith trace to compare the retriever output, scoped order rows, calculator inputs and final answer. Each chat has its own thread. Only recent conversation text and current tool responses go to the model.
@@ -48,9 +48,11 @@ T12 was hardest because the answer combined line eligibility, different deductio
 
 ## How the agent decides what to calculate
 
-A missed calendar deadline triggers one additional search for other remedies within the five-round limit. This can use one extra query embedding. It does not add another graph node or a separate reviewer. The agent must still identify other exclusions that are unrelated to dates.
+The calendar tool distinguishes opening dates, deadlines and event lookups. Only a missed deadline triggers one additional search for other remedies within the five-round limit. This can use one extra query embedding. It does not add another graph node or a separate reviewer. The agent must still identify other exclusions that are unrelated to dates.
 
 For each requested item the model supplies eligibility, a reason tied to the order and a policy source before calculating. Whole-order mode requires every order line. The calculator keeps the decisions in the evidence, skips excluded lines and credits assembly only for included items. It cannot independently determine whether the model interpreted the cited rule correctly.
+
+The same model invocation can request tools or produce a structured final answer. The final fields cover the decision, terms, dates, amounts, alternatives, next steps and policy sources. The notebook displays the nonempty fields as plain text with deduplicated references. A chapter may be cited when a subsection is available. This does not authorize unseen siblings or relax the source requirements for calculations. The format does not guarantee factual completeness.
 
 ## Offline checks
 

@@ -42,6 +42,7 @@ class TestAgent(unittest.TestCase):
         retriever.invoke.return_value = [SimpleNamespace(metadata={"section":"32"}, page_content="Reference")]
         self.agent = Mock()
         model.bind_tools.return_value = self.agent
+        model.bind.return_value = model
         self.agent.invoke.return_value = AIMessage(content="Done")
         model.invoke.return_value = AIMessage(content="Final")
         model.invoke.side_effect = lambda _: AIMessage(content="Final")
@@ -74,17 +75,17 @@ class TestAgent(unittest.TestCase):
             tool.invoke(dict(sources=["32"],order_id="outside", lines=[line()]))
 
     def test_dates(self):
-        self.assertEqual(make_calendar_tool("alpha").invoke(dict(sources=["32"],order_id="A", event="delivered_date", days=1))["end"], "2028-02-29")
+        self.assertEqual(make_calendar_tool("alpha").invoke(dict(sources=["32"],order_id="A", purpose="deadline", event="delivered_date", days=1))["end"], "2028-02-29")
         self.rows[0]["order_date"] = date(2027, 2, 17)
-        self.assertEqual(make_calendar_tool("alpha").invoke(dict(sources=["32"],order_id="A", event="order_date"))["elapsed_days"], -2)
+        self.assertEqual(make_calendar_tool("alpha").invoke(dict(sources=["32"],order_id="A", purpose="event", event="order_date"))["elapsed_days"], -2)
 
     def test_missing_order_event(self):
         calendar = make_calendar_tool("alpha")
         with self.assertRaises(ValueError):
-            calendar.invoke(dict(sources=["32"],order_id="A", event="delivery_slot"))
+            calendar.invoke(dict(sources=["32"],order_id="A", purpose="deadline", event="delivery_slot"))
         read.return_value = []
         with self.assertRaises(ValueError):
-            calendar.invoke(dict(sources=["32"],order_id="B", event="order_date"))
+            calendar.invoke(dict(sources=["32"],order_id="B", purpose="event", event="order_date"))
         self.assertEqual(read.call_args.args[1], ("alpha", "B", "B"))
 
     def test_independent_amounts(self):
@@ -149,7 +150,7 @@ class TestAgent(unittest.TestCase):
     def test_read_scope(self):
         read.side_effect = lambda sql,params: []
         for customer in ("alpha","beta"):
-            for factory,kwargs in [(make_orders_tool,{}),(make_calendar_tool,{"event":"order_date"}),
+            for factory,kwargs in [(make_orders_tool,{}),(make_calendar_tool,{"event":"order_date","purpose":"event"}),
                                    (make_amount_tool,{"lines":[line()]})]:
                 tool = factory(customer)
                 args = dict(sources=["32"],order_id="foreign", customer_id="intruder", **kwargs)
@@ -196,8 +197,8 @@ class TestAgent(unittest.TestCase):
     def test_expired_period_gets_one_alternative_search(self):
         self.rows[0]["delivered_date"] = TODAY - timedelta(days=17)
         self.agent.invoke.side_effect = [
-            call("calendar_days", order_id="Z", event="delivered_date", sources=["32"], days=4),
-            call("calendar_days", order_id="Z", event="delivered_date", sources=["32"], days=8),
+            call("calendar_days", order_id="Z", purpose="deadline", event="delivered_date", sources=["32"], days=4),
+            call("calendar_days", order_id="Z", purpose="deadline", event="delivered_date", sources=["32"], days=8),
             AIMessage(content="Done")]
         messages = new_chat("owner")("A late request")
         self.assertEqual(retriever.invoke.call_count, 2)
@@ -208,10 +209,57 @@ class TestAgent(unittest.TestCase):
     def test_active_period_skips_extra_search(self):
         self.rows[0]["delivered_date"] = TODAY - timedelta(days=4)
         self.agent.invoke.side_effect = [
-            call("calendar_days", order_id="Z", event="delivered_date", sources=["32"], days=4),
+            call("calendar_days", order_id="Z", purpose="deadline", event="delivered_date", sources=["32"], days=4),
             AIMessage(content="Done")]
         new_chat("owner")("Check deadline")
         self.assertEqual(retriever.invoke.call_count, 1)
+
+    def test_waiting_period_is_not_a_missed_deadline(self):
+        self.rows[0]["delivered_date"] = TODAY - timedelta(days=16)
+        self.agent.invoke.side_effect = [
+            AIMessage(content="", tool_calls=[
+                dict(name="calendar_days", id=purpose, args=dict(order_id="Z",
+                     purpose=purpose, event="delivered_date", sources=["32"], days=days))
+                for purpose, days in [("opening", 8), ("deadline", 21)]]),
+            AIMessage(content="Available")]
+        messages = new_chat("owner")("When can I apply?")
+        results = [json.loads(m.content) for m in messages
+                   if isinstance(m, ToolMessage) and m.name == "calendar_days"]
+        self.assertTrue(results[0]["opened"])
+        self.assertEqual(results[1]["days_until_end"], 5)
+        self.assertEqual(retriever.invoke.call_count, 1)
+
+    def test_event_and_unreached_opening(self):
+        self.rows[0]["delivered_date"] = TODAY - timedelta(days=2)
+        tool = make_calendar_tool("owner")
+        for purpose, days in [("event", 0), ("opening", 8)]:
+            msg = tool.invoke(dict(name="calendar_days", type="tool_call", id="example",
+                args=dict(order_id="Z", event="delivered_date", sources=["32"],
+                          purpose=purpose, days=days)))
+            self.assertFalse(msg.artifact)
+            if purpose == "opening":
+                self.assertFalse(json.loads(msg.content)["opened"])
+
+    def test_parent_section_is_not_a_wildcard(self):
+        allowed = {"42.3", "55.1"}
+        for ref in ("(Section 42)", "(Sections 42, 55.1)"):
+            self.assertEqual(render_answer(ref, allowed), ref)
+        for ref in ("(Section 42.4)", "(Section 4)", "(Section 55.12)"):
+            self.assertIn("couldn't verify", render_answer(ref, allowed))
+
+    def test_structured_response_in_one_call(self):
+        answer = SupportAnswer(decision="Eligible.", coverage="Covered.", dates="Ends tomorrow.",
+            amounts="Credit $12.", alternatives="", next_steps="", sources=["32", "32"])
+        self.agent.invoke.return_value = AIMessage(content=answer.model_dump_json())
+        result = new_chat("owner")("Check eligibility")
+        self.assertEqual(result[-1].text,
+                         "Eligible.\n\nCovered.\n\nEnds tomorrow.\n\nCredit $12.\n\n(Section 32)")
+        self.assertEqual(self.agent.invoke.call_count, 1)
+        model.invoke.assert_not_called()
+        self.assertEqual(model.bind_tools.call_args.kwargs["text"], ANSWER_FORMAT)
+        self.assertEqual(model.bind.call_args.kwargs["text"], ANSWER_FORMAT)
+        answer.sources = ["32", "83"]
+        self.assertIn("couldn't verify", render_answer(answer.model_dump_json(), {"32"}))
 
     def test_eligibility_before_fees(self):
         excluded = dict(line(1), eligible=False, basis="Not covered", rule_id="48")
@@ -247,7 +295,7 @@ class TestAgent(unittest.TestCase):
     def test_source_before_execution(self):
         for sources in ([], ["32", "97"], ["97"]):
             for name, args in [("order_amount", dict(lines=[line()])),
-                               ("calendar_days", dict(event="delivered_date", days=2))]:
+                               ("calendar_days", dict(purpose="deadline", event="delivered_date", days=2))]:
                 self.agent.invoke.return_value = call(name, order_id="Z", sources=sources, **args)
                 messages = new_chat("owner")("Question")
                 self.assertIn("couldn't verify", messages[-1].text)
@@ -258,7 +306,7 @@ class TestAgent(unittest.TestCase):
     def test_pending_search_cannot_authorize_calculation(self):
         self.agent.invoke.return_value = AIMessage(content="", tool_calls=[
             dict(name="search_policy", args={"query":"exception"}, id="a"),
-            dict(name="calendar_days", args=dict(order_id="Z", event="delivered_date",
+            dict(name="calendar_days", args=dict(order_id="Z", purpose="deadline", event="delivered_date",
                                                  days=2, sources=["97"]), id="b")])
         messages = new_chat("owner")("Question")
         self.assertIn("couldn't verify", messages[-1].text)
@@ -383,7 +431,7 @@ class TestAgent(unittest.TestCase):
         self.rows[0]["delivery_slot"]=TODAY+timedelta(days=2)
         tool=make_calendar_tool("owner")
         for offset in [-3,-2,1,0]:
-            d=tool.invoke(dict(sources=["32"],order_id="Z",event="delivery_slot",days=offset))
+            d=tool.invoke(dict(sources=["32"],order_id="Z",purpose="deadline", event="delivery_slot",days=offset))
             self.assertEqual(d["days_until_end"],2+offset)
             self.assertEqual(d["elapsed_days"],-2)
 
