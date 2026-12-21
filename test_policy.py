@@ -170,7 +170,7 @@ class TestAgent(unittest.TestCase):
 
     def test_agent_uses_calendar(self):
         self.plan.personal = True
-        self.work.deadlines = [Deadline(expires_lines=[],source="32",order_id="Z", event="delivered_date", days=1, label="Event")]
+        self.work.deadlines = [Deadline(purpose="eligibility",expires_lines=[],source="32",order_id="Z", event="delivered_date", days=1, label="Event")]
         messages = new_chat("sample")("Check the deadline")
         self.assertIn("2028-02-29", tool_log(messages))
         self.assertIn("February 29, 2028", messages[-1].text)
@@ -186,7 +186,7 @@ class TestAgent(unittest.TestCase):
 
     def test_no_paid_grader_in_default_suite(self):
         self.plan.personal = True
-        self.work.deadlines = [Deadline(expires_lines=[],source="32",order_id="Z", event="delivered_date", days=1, label="Check")]
+        self.work.deadlines = [Deadline(purpose="eligibility",expires_lines=[],source="32",order_id="Z", event="delivered_date", days=1, label="Check")]
         for case in CASES:
             result = evaluate(case, False)
             self.assertEqual(result["status"], "Needs review")
@@ -210,7 +210,7 @@ class TestAgent(unittest.TestCase):
     def test_personal_plan(self):
         self.plan.personal = True
         retriever.invoke.return_value = [SimpleNamespace(metadata={"section":"32"}, page_content="$3 collection, 10% retained, 8 days from delivery")]
-        self.work.deadlines = [Deadline(expires_lines=[],source="32",order_id="Z", event="delivered_date", days=8, label="Deadline")]
+        self.work.deadlines = [Deadline(purpose="eligibility",expires_lines=[],source="32",order_id="Z", event="delivered_date", days=8, label="Deadline")]
         self.work.amounts = [Amount(sources=["32"],order_id="Z", lines=[AssessedLine(waived=False,sources=["32"],**line(1, 2, 10), eligible=True, policy_basis="example"),
                                     AssessedLine(waived=False,sources=["32"],**line(2), eligible=False, policy_basis="exclusion")],
                                     fixed_fee_id="32/0/0",
@@ -225,6 +225,32 @@ class TestAgent(unittest.TestCase):
         self.assertEqual(self.calculator.invoke.call_count, 1)
         self.assertEqual(json.loads(outputs[-1].content)["total"], "35.43")
         self.assertEqual(json.loads(outputs[-2].content)["end"], "2028-03-07")
+
+    def test_customer_breakdown(self):
+        self.plan.personal = True
+        self.retrieved = {"section":"32"}
+        retriever.invoke.return_value = [SimpleNamespace(metadata=self.retrieved,page_content="Pickup fee of $3")]
+        fee = next(iter(fee_catalog([dict(self.retrieved,content="Pickup fee of $3")])))
+        self.work.amounts = [Amount(sources=["32"], order_id="Z", fixed_fee_id=fee,
+                             include_delivery=False, include_assembly=False,
+                             lines=[AssessedLine(waived=False, sources=["32"], **line(),
+                                                 eligible=True, policy_basis="Allowed")])]
+        self.writer.invoke.return_value = self.work.answer.model_copy(
+            update={"details":["Example","Add $3 to the refund.","The subtotal is $21.35."]})
+        messages = new_chat("owner")("My options")
+        answer = messages[-1].text
+        self.assertIn("minus $3.00 Pickup fee", answer)
+        self.assertIn("$18.35",answer)
+        self.assertNotIn("Add",answer)
+        self.assertNotIn("assembly credit",answer)
+        self.assertEqual(answer.count("Example"),1)
+        self.assertIn("assembly_credit",tool_log(messages))
+
+    def test_slot_in_summary(self):
+        result = {"order_id":"Z","offset":-3,"start":"2028-03-01","end":"2028-02-27","days_until_end":1}
+        answer = format_result("calendar_days",result,"Change deadline")
+        self.assertIn("March 01, 2028",answer)
+        self.assertIn("February 27, 2028",answer)
 
     def test_missing_terms(self):
         self.plan.personal = True
@@ -279,7 +305,7 @@ class TestAgent(unittest.TestCase):
         self.assertEqual(next(c.args[1] for c in read.call_args_list if "orders" in c.args[0]), ("owner","",""))
 
     def test_date_validation(self):
-        d = Deadline(expires_lines=[],order_id="Z", event="delivered_date", days=8, label="Deadline", source="32")
+        d = Deadline(purpose="eligibility",expires_lines=[],order_id="Z", event="delivered_date", days=8, label="Deadline", source="32")
         sources = {"32":"Within 8 days from the delivery date."}
         args = calendar_args(d,self.rows,sources)
         self.assertEqual(args["expected_start"], "2028-02-28")
@@ -309,13 +335,14 @@ class TestAgent(unittest.TestCase):
 
     def test_expired_and_waived(self):
         self.rows[0]["delivered_date"] = TODAY - timedelta(days=9)
-        d = Deadline(expires_lines=[1],order_id="Z", event="delivered_date", days=8, label="End",source="32")
+        d = Deadline(purpose="eligibility",expires_lines=[1],order_id="Z", event="delivered_date", days=8, label="End",source="32")
         item = AssessedLine(waived=False,sources=["32"], **line(percent=8), eligible=True, policy_basis="Allowed")
         amount = Amount(sources=["32"],order_id="Z", lines=[item], include_delivery=False,
                         include_assembly=False, fixed_fee_id=None)
         sources = {"32":"Within 8 days from the delivery date, deduct 8%."}
-        with self.assertRaises(ValueError):
-            amount_tasks([amount],{},self.rows,sources,[d])
+        self.assertEqual(amount_tasks([amount.model_copy(deep=True)],{},self.rows,sources,[d]), [])
+        rate = d.model_copy(update={"purpose":"rate_change"})
+        self.assertTrue(amount_tasks([amount],{},self.rows,sources,[rate]))
         self.rows[0]["delivered_date"] += timedelta(days=1)
         self.assertTrue(amount_tasks([amount],{},self.rows,sources,[d]))
         amount.lines[0].waived = True
@@ -390,7 +417,7 @@ class TestAgent(unittest.TestCase):
         self.assertEqual(TODAY, date(2027, 2, 15))
         self.assertNotIn("date.today(", "".join(source(i) for i in range(3,16,2)))
         self.plan.personal = True
-        self.work.deadlines = [Deadline(expires_lines=[],source="32",order_id="Z",
+        self.work.deadlines = [Deadline(purpose="eligibility",expires_lines=[],source="32",order_id="Z",
                                         event="delivered_date",days=1,label="Window")]
         self.rows[0]["order_date"] = TODAY - timedelta(days=6)
         self.work.answer.conclusion = f"Today is {TODAY}. Ordered on {self.rows[0]['order_date']}."
@@ -414,7 +441,7 @@ class TestAgent(unittest.TestCase):
 
     def test_processing_is_not_eligibility(self):
         self.rows[0]["order_date"] = TODAY - timedelta(days=4)
-        d = Deadline(expires_lines=[], source="32", order_id="Z",
+        d = Deadline(purpose="eligibility",expires_lines=[], source="32", order_id="Z",
                      event="order_date", days=1, label="Window")
         terms = {"32":"On the order date or next day. Payment in 6 business days."}
         args = calendar_args(d,self.rows,terms)

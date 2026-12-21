@@ -1,5 +1,9 @@
 # Ferncastle test history
 
+## Agent 5.4 · targeted offline checks
+
+Ten targeted unit tests passed. Local fixtures for T4–T10, T12 and T15 used the supplied CSV and PDF with simulated retrieval and model decisions. These checks cover the calculation path, distinct rate and eligibility deadlines, and customer summaries. The T10 summary was also checked after including the original appointment. The warranty section was present in the simulated T6 retrieval. The tests cannot establish which products or alternatives a live model will choose or whether it explains these correctly. No full batch or live model calls were made.
+
 ## Agent 5.3 · targeted checks only
 
 The supplied batch had four substantive answers and eleven validation failures. Seven involved dates, three withholding and one a duration. Pre-validation drafts were unavailable. The date check previously ignored the fixed reference date and order dates absent from the formatted calculation. Excluded lines were incorrectly checked for a percentage. The cancellation rule separates a next-day cutoff from a business-day processing period.

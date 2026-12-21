@@ -9,7 +9,7 @@
 3. Run notebook 1 through the search check. Run notebook 2 in a fresh session. Select **Homework tests** in Gradio. Each test starts a new conversation and uses the original question. Model calls and optional grading cost money. Save the full answers before ending the session.
 4. For T12 expand Tool evidence and capture both the order rows and retrieved policy passages. Verify each required fact manually and record failures as well as passes in [tests.md](tests.md).
 
-## Notebook 2 · ferncastle-agent-5.3
+## Notebook 2 · ferncastle-agent-5.4
 
 The planner selects evidence. The resolver proposes a response and calculation inputs. For account questions the resolver gets one correction attempt only if local checks reject its proposed inputs. When calculations are needed the agent drafts its final response after the tools return. Only recent conversation and current evidence go to the model. Case IDs and grading criteria stay outside the customer agent.
 
@@ -29,7 +29,7 @@ The planner selects evidence. The resolver proposes a response and calculation i
 - Sections 1.2 and 1.3 are extracted from the PDF and always supplied. They cost tokens each turn but avoid losing definitions or counting conventions on a narrow search.
 - One `gpt-4.1-mini` agent uses the two LangGraph nodes `chatbot` and `tools`. The application binds the customer to the tools and creates fresh memory on account changes. A user claiming another identity cannot override that parameter. Fixed parameterized SQL runs in read-only transactions. SQL exposes only whether a checkout note exists. This blocks instructions in free text but also hides legitimate note details.
 - The model selects relevant sections and purchases. Only the separate grader sees expected facts.
-- Python uses calendar dates relative to February 15, 2027. The tools reload account data, check the date snapshot and round deductions half up to cents. The graph checks evidence references, rates, quantities, date offsets, linked cutoffs and duplicate charges. Each order receives at most one amount calculation. Semantic applicability, mapping a product to a rule, and whether an option was missed still depend on the model. English wording and numeric calendar periods affect the evidence checks. Multiple simultaneous alternative payouts for one order require clarification.
+- Python uses calendar dates relative to February 15, 2027. The tools reload account data, check the date snapshot and round deductions half up to cents. The graph checks evidence references, rates, quantities, date offsets, linked cutoffs and duplicate charges. Each order receives at most one amount calculation. An elapsed eligibility cutoff removes the linked payout, while a rate change leaves the applicable paid option available. Customers see concise summaries. Full tool inputs and outputs remain in Tool evidence and LangSmith. Semantic applicability, mapping a product to a rule, and whether an option was missed still depend on the model. English wording and numeric calendar periods affect the evidence checks. Multiple simultaneous alternative payouts for one order require clarification.
 - Diagnose mistakes by inspecting retrieved passages first, then the order rows, calculator arguments and final response. A missing section suggests a retrieval problem. Missing rows point to selection or query logic. If evidence is complete, check tool inputs and the final interpretation.
 
 ## Reflection on the first run
