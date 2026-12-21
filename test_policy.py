@@ -29,7 +29,7 @@ def call(name, **args):
 
 
 def line(number=1, count=1, percent=0, difference=False):
-    return dict(line_no=number, quantity=count, withheld_percent=percent,
+    return dict(line_no=number, quantity=count, eligible=True, rule_id="32", basis="Standard purchase", withheld_percent=percent,
                 subtract_current_price=difference)
 
 
@@ -169,6 +169,70 @@ class TestAgent(unittest.TestCase):
         self.assertIn("as_retriever",source(9))
         self.assertEqual(search_policy.invoke({"query":"terms"}),"[Section 32] Reference")
         retriever.invoke.assert_called_with("terms")
+
+    def test_linked_sections_one_hop(self):
+        doc = Document(page_content="See Section 42 and the fee in 81.2. Pay in 3 parts.",
+                       metadata={"source":"example.pdf", "section":"33.1"})
+        retriever.invoke.return_value = [doc]
+        read.side_effect = None
+        read.return_value = [
+            {"metadata":{"section":"42.1"}, "content":"See Section 33."},
+            {"metadata":{"section":"42.1"}, "content":"See Section 33."},
+            {"metadata":{"section":"81.2"}, "content":"Terms apply."}]
+        msg = search_policy.invoke(dict(type="tool_call", name="search_policy",
+                                        args={"query":"example"}, id="abc"))
+        self.assertEqual(read.call_args.args[1], ("example.pdf", ["42","81.2"]))
+        self.assertEqual(msg.artifact, ["33.1", "42.1", "81.2"])
+        self.assertEqual(msg.content.count("See Section 33."), 1)
+        self.assertEqual(read.call_count, 1)
+        self.assertEqual(retriever.invoke.call_count, 1)
+
+    def test_bounded_links(self):
+        doc = Document(page_content="Section 45", metadata={"source":"example", "section":"22"})
+        read.side_effect = None
+        read.return_value = [{"metadata":{"section":f"45.{i}"}, "content":"Text"} for i in range(20)]
+        self.assertEqual(len(linked_passages([doc])), 8)
+
+    def test_expired_period_gets_one_alternative_search(self):
+        self.rows[0]["delivered_date"] = TODAY - timedelta(days=17)
+        self.agent.invoke.side_effect = [
+            call("calendar_days", order_id="Z", event="delivered_date", sources=["32"], days=4),
+            call("calendar_days", order_id="Z", event="delivered_date", sources=["32"], days=8),
+            AIMessage(content="Done")]
+        messages = new_chat("owner")("A late request")
+        self.assertEqual(retriever.invoke.call_count, 2)
+        self.assertIn("Alternative", retriever.invoke.call_args.args[0])
+        self.assertEqual(self.agent.invoke.call_args_list[1].args[0][-1].name, "search_policy")
+        self.assertEqual(messages[-1].text, "Done")
+
+    def test_active_period_skips_extra_search(self):
+        self.rows[0]["delivered_date"] = TODAY - timedelta(days=4)
+        self.agent.invoke.side_effect = [
+            call("calendar_days", order_id="Z", event="delivered_date", sources=["32"], days=4),
+            AIMessage(content="Done")]
+        new_chat("owner")("Check deadline")
+        self.assertEqual(retriever.invoke.call_count, 1)
+
+    def test_eligibility_before_fees(self):
+        excluded = dict(line(1), eligible=False, basis="Not covered", rule_id="48")
+        self.rows[0]["assembly_fee"] = "8"
+        args = dict(order_id="Z", whole_order=True, lines=[excluded, line(2)],
+                    sources=["32","48"], include_assembly=True, new_fee=2)
+        tool = make_amount_tool("owner")
+        result = tool.invoke(args)
+        self.assertEqual(result["total"], "8.00")
+        self.assertEqual([x["line"] for x in result["lines"]], [2])
+        self.assertEqual(result["decisions"][0]["rule_id"], "48")
+        self.assertEqual(result["assembly_credit"], "0.00")
+        for change in (dict(lines=[line()]), dict(sources=["32"])):
+            with self.assertRaises(ValueError):
+                tool.invoke({**args, **change})
+
+    def test_no_eligible_items_no_shared_charge(self):
+        result = make_amount_tool("owner").invoke(dict(order_id="Z", sources=["32"],
+            lines=[dict(line(), eligible=False)], include_delivery=True, new_fee=3))
+        self.assertEqual(result["total"], "0.00")
+        self.assertEqual(result["charge"], "0.00")
 
     def test_missing_retrieval(self):
         retriever.invoke.side_effect = [[], RuntimeError("unavailable")]

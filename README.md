@@ -9,7 +9,7 @@
 3. Run notebook 1 through the search check. Run notebook 2 in a fresh session. Select **Homework tests** in Gradio. Each test starts a new conversation and uses the original question. Model calls and optional grading cost money. Save the full answers before ending the session.
 4. For T12 expand Tool evidence and capture both the order rows and retrieved policy passages. Verify each required fact manually and record failures as well as passes in [tests.md](tests.md).
 
-## Notebook 2 · ferncastle-agent-6.4
+## Notebook 2 · ferncastle-agent-6.5
 
 [Version 5.4 backup](https://github.com/orlebel-blip/ferncastle-rag/tree/ferncastle-agent-5.4)
 
@@ -35,7 +35,7 @@ Each user message allows up to five tool rounds, up to eight calls per round and
 ## Design decisions
 
 - The PDF has numbered sections. We join pages before splitting so a page break cannot truncate a definition. A recursive splitter limits chunks to 1,000 characters with up to 150 characters of overlap within a section. This preserves citation boundaries and yields 27 chunks.
-- Both notebooks use `text-embedding-3-small` with 1,536 dimensions. Supabase pgvector stores the index with HNSW and cosine search. LangChain retrieves up to six passages per query. Additional focused searches can retrieve exceptions or alternatives. No chapter is automatically added to every query.
+- Both notebooks use `text-embedding-3-small` with 1,536 dimensions. Supabase pgvector stores the index with HNSW and cosine search. LangChain retrieves up to six semantic matches per query. A single read-only lookup follows explicit section references in these matches within the same PDF. It adds at most eight distinct passages, without recursively expanding their links or embedding them again. Additional focused searches can retrieve exceptions or alternatives. No chapter is automatically added to every query.
 - Sections 1.2 and 1.3 are extracted from the PDF and always supplied. They cost tokens each turn but avoid losing definitions or counting conventions on a narrow search.
 - One `gpt-5.4-mini` agent (Responses API, low reasoning effort) uses the two LangGraph nodes `chatbot` and `tools`. The application binds the customer to the tools and creates fresh memory on account changes. A user claiming another identity cannot override that parameter. Fixed parameterized SQL runs in read-only transactions. SQL exposes only whether a checkout note exists. This blocks instructions in free text but also hides legitimate note details.
 - The model selects relevant sections and purchases. Only the separate grader sees expected facts.
@@ -45,6 +45,12 @@ Each user message allows up to five tool rounds, up to eight calls per round and
 ## Reflection on the first run
 
 T12 was hardest because the answer combined line eligibility, different deductions and one shared fee. The bot returned $597 instead of $480.65, but the original answer alone cannot establish whether the fee rules were retrieved. In T8 the model listed both purchase dates yet applied the earlier deadline to both orders. T15 showed that a checkout note could influence the response despite the system prompt. Before deployment I would replace the demo selector with authenticated identity, enforce database permissions independently and repeat the evaluation on unfamiliar orders.
+
+## How the agent decides what to calculate
+
+A missed calendar deadline triggers one additional search for other remedies within the five-round limit. This can use one extra query embedding. It does not add another graph node or a separate reviewer. The agent must still identify other exclusions that are unrelated to dates.
+
+For each requested item the model supplies eligibility, a reason tied to the order and a policy source before calculating. Whole-order mode requires every order line. The calculator keeps the decisions in the evidence, skips excluded lines and credits assembly only for included items. It cannot independently determine whether the model interpreted the cited rule correctly.
 
 ## Offline checks
 

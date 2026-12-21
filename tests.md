@@ -1,8 +1,48 @@
 # Ferncastle test history
 
+## Agent 6.5 - offline verification only
+
+35 local tests passed with network connections blocked. An additional offline check used the original PDF and simulated policy lookup to follow references to warranty and fees. No live answers or new grades are available. The changes follow linked policy text, search for alternatives after a missed deadline and record item eligibility before calculation.
+
+## Agent 6.4 - four recorded answers
+
+Manual review of the four supplied answers. The other eleven cases were not attempted in this export.
+
+### T6 - C-105 - Fail
+
+The sectional turned out too big for my living room. Can I send it back?
+
+> No — this sectional is **made to order**, so it is **final sale** and **cannot be returned or exchanged for a change of mind**, even if it’s too big for your room. (Sections 1.2, 5.2) Your order is **FC-24176**: **Haven sectional, made to order**, delivered on **Monday, February 8, 2027**. Because it’s final sale, there is no return window to use for this reason. No action was performed.
+
+Correct refusal and weekday. No follow-up to obtain the defect coverage for frame and upholstery.
+
+### T7 - C-106 - Fail
+
+(a) My dining table arrived yesterday with a deep scratch on the top. (b) And I just noticed a dent in the side of the sideboard. What can you do?
+
+> Here’s the position on each item: - **Dining table, order FC-24246**: delivered **Sunday, Feb 14, 2027**. You are **still within the 2-day damage-report window**, which ends **Tuesday, Feb 16, 2027**. If you send **photos of the scratch and the packaging** now, Ferncastle can **repair it in your home or replace it, free of charge, at our choice**. (Sections 6.1, 1.3) - **Sideboard, order FC-24241**: delivered **Wednesday, Feb 10, 2027**. The 2-day damage-report window ended **Friday, Feb 12, 2027**, so a cosmetic dent reported now is **not covered by the delivery-damage section or the warranty**. (Sections 6.1, 6.2, 7.2) No action was performed on your account. If you want, I can help you frame the damage report for the table.
+
+Both damage deadlines were checked. The ordinary return alternative, deadline and refund were missing.
+
+### T11 - C-110 - Fail
+
+I've slept on my new mattress for about ten weeks and my back hurts. What are my options?
+
+> You still have a trial option for your mattress. - Your mattress was delivered on **Monday, December 7, 2026**. - As of **today, Monday, February 15, 2027**, **70 days** have passed, so you are **inside the 100-night trial** and **at the end of the allowed return/exchange window** under the policy’s counting rules. The trial ends on **Wednesday, March 17, 2027**. (Sections 1.3, 5.5) Your options now are: 1. **Exchange it once for a different mattress** - The exchange is **free**. - If the new mattress costs more, you pay the difference. - No restocking fee applies to mattresses. (Section 5.5) 2. **Return it** - You get back the price you paid for the mattress, **minus the pickup fee**. - There is **no restocking fee** on mattresses. (Sections 5.1, 5.5) Important limits: - You must have used a **mattress protector** during the trial. - A mattress **with stains cannot be returned or exchanged**. (Sections 5.5, 5.3) Your back pain by itself is **not listed as a warranty defect**. The mattress warranty covers **sagging deeper than 3 cm** or **broken springs**, starting from the delivery date. (Section 7.1) If you want, I can help you work out whether you should request an exchange or a return next. No action has been performed.
+
+Dates and exchange were covered. The customer had 30 days left, despite the wording about being at the end. Missing purchase price, pickup charge and net refund.
+
+### T12 - C-111 - Fail
+
+I want to return everything from my last order. How much will I get back?
+
+> Your last order is **FC-24236**, delivered on **Friday, February 5, 2027**. It is still within the return window: **30 days** from delivery ends **Sunday, March 7, 2027** (Sections **1.2, 1.3, 5.1**). If you return everything in that order, **you would get back $599.65**. No action was performed. **Breakdown** - **Ridge coffee table, walnut**: $449.00 × 1 = $449.00 - Restocking fee: **15% = $67.35** - **Dune table lamp**: $89.00 × 2 = $178.00 - Restocking fee: **$0.00** - **Moss jute rug, 120 x 180**: $119.00 × 1 = $119.00 - Restocking fee: **$0.00** **Item refund subtotal:** $678.65 **Pickup fee for white-glove return:** **-$79.00** **Original delivery fee:** not refunded **Assembly fee:** none paid / none refunded **Final refund:** **$599.65** (Sections **5.1, 5.4, 1.2**)
+
+The calculator received the clearance rug as eligible. This overstated the refund by $119. The original delivery charge amount was omitted.
+
 ## Agent 6.4 implementation status
 
-29 offline tests passed with network connections blocked. No live answers or verdicts exist yet for this revision. The changes pair policy retrieval with scoped order lookup, supply event weekdays, request full warranty, service, remedy and money details, and ask for the contact source before a referral. The model client permits one retry for transient failures.
+29 offline tests passed with network connections blocked. The initial local checks preceded the four live results above. The changes pair policy retrieval with scoped order lookup, supply event weekdays, request full warranty, service, remedy and money details, and ask for the contact source before a referral. The model client permits one retry for transient failures.
 
 ## Agent 6.3, December 21, 2026
 
