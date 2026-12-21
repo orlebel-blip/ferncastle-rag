@@ -198,6 +198,23 @@ class TestAgent(unittest.TestCase):
         self.assertIn("couldn't verify", messages[-1].text)
         read.assert_not_called()
 
+    def test_grouped_references(self):
+        for text in ("(Sections 5.1, 5.4)", "(Section 5.1) (Section 5.4)",
+                     "sections 5.1 and 5.4", "[5.1, 5.4]"):
+            self.assertEqual(cited_sections(text), {"5.1", "5.4"})
+        self.assertEqual(cited_sections("Refund $12.34 on 2027-02-15."), set())
+
+    def test_shared_and_retrieved_references(self):
+        from unittest.mock import patch
+        with patch.dict(system_message.__globals__, {"context": "8.2 Definitions"}):
+            for citation in ("(Sections 32, 8.2)", "(Sections 32, 8.2, 9.7)"):
+                self.agent.invoke.return_value = AIMessage(content=citation)
+                result = new_chat("owner")("Question")[-1].text
+                if "9.7" in citation:
+                    self.assertIn("couldn't verify", result)
+                else:
+                    self.assertEqual(result, citation)
+
     def test_followup_sources(self):
         retriever.invoke.side_effect = [[SimpleNamespace(metadata={"section": x}, page_content="Rule")]
                                         for x in ("32", "97", "32")]
