@@ -1,5 +1,9 @@
 # Ferncastle test history
 
+## Follow-up after 5.1
+
+Manual review of the next supplied batch found 2 complete answers, 1 incomplete coverage answer and 12 generic fallbacks. The batch does not identify the failing validation stage. The private responses stay local. Version 5.2 normalizes citations, registers shared policy sources, reports validation failures to the reviewer and compares formatted calculations by value. All 38 local tests passed with simulated dependencies. No new live run was performed.
+
 ## Agent 5 baseline and 5.1 verification
 
 Manual review of the previous 15 answers found six complete and nine incomplete or contradictory. Three of the five previously flagged cases met the criteria. Remaining issues included missing coverage details and alternative remedies, inconsistent dates or deductions and missing account evidence. The full answer log and private trace remain outside the public repository.

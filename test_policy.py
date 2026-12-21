@@ -345,6 +345,47 @@ class TestAgent(unittest.TestCase):
             self.assertNotIn(CHECKS[case],str(part.invoke.call_args))
             self.assertNotIn("fact_id",str(part.invoke.call_args))
 
+    def test_prefixed_citation(self):
+        self.plan.personal = True
+        self.work.answer.sections = ["Section 32"]
+        result = new_chat("owner")("My order")
+        self.assertIn("(Section 32)", result[-1].text)
+
+    def test_shared_source(self):
+        global context
+        previous = context
+        try:
+            context = "45.1 Common terms"
+            self.work.answer.sections = ["45.1"]
+            self.assertIn("(Section 45.1)", new_chat("owner")("Question")[-1].text)
+        finally:
+            context = previous
+
+    def test_currency_and_dates(self):
+        result = ["May 09, 2028. Delivery paid $8.00. Net amount $1,050.00."]
+        answer = self.work.answer.model_copy(update={"conclusion":"Refund of $1050 on 2028-05-09."})
+        self.assertIn("$1050", render_answer(answer, {"32"}, result).text)
+        for claim in ("Refund of $8.", "Refund of $1051.", "Due May 10, 2028"):
+            with self.assertRaises(ValueError):
+                render_answer(answer.model_copy(update={"conclusion":claim}), {"32"}, result)
+
+    def test_reviewer_receives_missing_source(self):
+        self.plan.personal = True
+        bad = self.work.model_copy(deep=True)
+        bad.answer.sections = ["42"]
+        self.calculator.invoke.side_effect = [bad, self.work]
+        result = new_chat("owner")("My order")
+        self.assertIn("Unknown answer section", str(self.calculator.invoke.call_args))
+        self.assertIn("(Section 32)", result[-1].text)
+
+    def test_validation_visible_to_reviewer(self):
+        self.work.answer.sections = ["Section 99"]
+        result = evaluate(next(iter(CASES)), True)
+        self.assertEqual(result["status"], "Error")
+        self.assertIn("Unknown answer section", result["reason"])
+        self.assertIn("Validation stopped", result["evidence"])
+        self.assertNotIn("Unknown answer section", result["answer"])
+
     def test_separation(self):
         runtime = " ".join(source(i) for i in range(3,16,2))
         for name in ("CHECKS", "CASES", "REQUIRED_NUMBERS", "FC-", "C-1"):

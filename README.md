@@ -9,7 +9,7 @@
 3. Run notebook 1 through the search check. Run notebook 2 in a fresh session. Select **Homework tests** in Gradio. Each test starts a new conversation and uses the original question. Model calls and optional grading cost money. Save the full answers before ending the session.
 4. For T12 expand Tool evidence and capture both the order rows and retrieved policy passages. Verify each required fact manually and record failures as well as passes in [tests.md](tests.md).
 
-## Notebook 2 · ferncastle-agent-5.1
+## Notebook 2 · ferncastle-agent-5.2
 
 The planner selects evidence. The resolver proposes a response and calculation inputs. For account questions a second pass checks the proposed selection against the original records and retrieved policy. When calculations are needed the agent drafts its final response after the tools return. Only recent conversation and current evidence go to the model. Case IDs and grading criteria stay outside the customer agent.
 
