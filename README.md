@@ -9,28 +9,38 @@
 3. Run notebook 1 through the search check. Run notebook 2 in a fresh session. Select **Homework tests** in Gradio. Each test starts a new conversation and uses the original question. Model calls and optional grading cost money. Save the full answers before ending the session.
 4. For T12 expand Tool evidence and capture both the order rows and retrieved policy passages. Verify each required fact manually and record failures as well as passes in [tests.md](tests.md).
 
-## Notebook 2 · ferncastle-agent-5.4
+## Notebook 2 · ferncastle-agent-6
 
-The planner selects evidence. The resolver proposes a response and calculation inputs. For account questions the resolver gets one correction attempt only if local checks reject its proposed inputs. When calculations are needed the agent drafts its final response after the tools return. Only recent conversation and current evidence go to the model. Case IDs and grading criteria stay outside the customer agent.
+[Version 5.4 backup](https://github.com/orlebel-blip/ferncastle-rag/tree/ferncastle-agent-5.4)
 
-**Cost controls.** General questions normally use two chat calls. Personal requests use two chat calls plus one for synthesis when calculations run. An unsupported proposal may require one correction call. Exact search embeddings are cached in memory for the runtime (64 entries). Account records are read fresh. Grading is off by default. A batch skips answered cases in the same session. Selecting a case to rerun it starts a paid request. Local checks can flag missing numbers or sources but do not give a semantic verdict.
+The chatbot uses the Brightloop graph with one model bound to four tools. The model can call independent tools together, inspect their outputs, then write one customer answer with policy section citations. There is no separate planning model, text parser for business rules or final answer rewriter.
+
+```mermaid
+flowchart LR
+    S([Start]) --> C[chatbot]
+    C -->|tool calls| T[tools]
+    T --> C
+    C -->|answer| E([End])
+```
+
+Each user message allows up to three tool rounds, up to eight calls per round and at most four chat completions. A larger batch is declined before execution. In the last completion the model has no tools. Each new search query also uses an embedding. Exact query embeddings are cached for the session. The optional grader adds a separate call only when selected. The homework suite skips completed answers in the current session.
 
 | Tool | Role |
 |---|---|
-| search_policy | Run vector retrieval and optionally include selected chapters from the generated directory. |
-| get_my_orders | Read the active customer's order lines. |
-| calendar_days | Compute deadlines and elapsed days from actual order events. |
-| order_amount | Use recorded prices and quantities to calculate deductions, credits and net amounts. |
+| search_policy | Find up to six policy passages and their section IDs. The shared policy contains no customer records. |
+| get_my_orders | Read only the active customer's orders, optionally by reference. |
+| calendar_days | Use a recorded order, delivery or appointment date, add a signed calendar offset, and report elapsed and remaining days. |
+| order_amount | Group eligible quantities by order, calculate percentage deductions or price differences, add eligible original credits and subtract a shared fee once. |
 
 ## Design decisions
 
 - The PDF has numbered sections. We join pages before splitting so a page break cannot truncate a definition. A recursive splitter limits chunks to 1,000 characters with up to 150 characters of overlap within a section. This preserves citation boundaries and yields 27 chunks.
-- Both notebooks use `text-embedding-3-small` with 1,536 dimensions. Supabase pgvector stores the index with HNSW and cosine search. LangChain retrieves up to six passages per query. The retriever expands matching chapters, related headings and cross-references and includes the directory entry for customer care. This adds database reads and context.
+- Both notebooks use `text-embedding-3-small` with 1,536 dimensions. Supabase pgvector stores the index with HNSW and cosine search. LangChain retrieves up to six passages per query. Additional focused searches can retrieve exceptions or alternatives. No chapter is automatically added to every query.
 - Sections 1.2 and 1.3 are extracted from the PDF and always supplied. They cost tokens each turn but avoid losing definitions or counting conventions on a narrow search.
 - One `gpt-4.1-mini` agent uses the two LangGraph nodes `chatbot` and `tools`. The application binds the customer to the tools and creates fresh memory on account changes. A user claiming another identity cannot override that parameter. Fixed parameterized SQL runs in read-only transactions. SQL exposes only whether a checkout note exists. This blocks instructions in free text but also hides legitimate note details.
 - The model selects relevant sections and purchases. Only the separate grader sees expected facts.
-- Python uses calendar dates relative to February 15, 2027. The tools reload account data, check the date snapshot and round deductions half up to cents. The graph checks evidence references, rates, quantities, date offsets, linked cutoffs and duplicate charges. Each order receives at most one amount calculation. An elapsed eligibility cutoff removes the linked payout, while a rate change leaves the applicable paid option available. Customers see concise summaries. Full tool inputs and outputs remain in Tool evidence and LangSmith. Semantic applicability, mapping a product to a rule, and whether an option was missed still depend on the model. English wording and numeric calendar periods affect the evidence checks. Multiple simultaneous alternative payouts for one order require clarification.
-- Diagnose mistakes by inspecting retrieved passages first, then the order rows, calculator arguments and final response. A missing section suggests a retrieval problem. Missing rows point to selection or query logic. If evidence is complete, check tool inputs and the final interpretation.
+- Python computes calendar offsets relative to the recorded event and compares dates with February 15, 2027. Money uses Decimal with half-up cent rounding. Both calculators reload the scoped order. The agent must still select the correct event, terms, items, rates, credits and fees from evidence. Arithmetic tests cannot verify that judgment.
+- Use Tool evidence or the private LangSmith trace to compare the retriever output, scoped order rows, calculator inputs and final answer. Each chat has its own thread. Only recent conversation text and current tool responses go to the model.
 
 ## Reflection on the first run
 
@@ -38,8 +48,4 @@ T12 was hardest because the answer combined line eligibility, different deductio
 
 ## Offline checks
 
-Install the LangGraph and langchain-openai dependencies from notebook 2 and run `python test_policy.py`. The tests exercise the graph with scripted model responses, synthetic rows and a mock retriever. They also check tool schema binding, calculation inputs, session isolation and review separation. No live service is contacted. Run the homework suite separately to measure actual model performance.
-
-The calculation plan marks each line eligible or excluded independently of its fee rate. The final response separates the decision, details, limitations and references. The app checks supplied section IDs against retrieved passages. Matching an ID cannot guarantee that the model interpreted the passage correctly.
-
-The plan identifies any new fixed charge by reference to a dollar amount in the retrieved policy. Line deductions are calculated separately. The agent still has to choose the correct reference. The order query derives assembly booking from the fee as documented in the course schema.
+Install the LangGraph and langchain-openai dependencies from notebook 2 and run `python test_policy.py`. The tests load notebook definitions without secrets, service initialization or live tracing. They use mock model and database responses, a simulated retriever and the actual graph and calculators. Live testing remains separate.

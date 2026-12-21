@@ -1,5 +1,9 @@
 # Ferncastle test history
 
+## Agent 6 · offline checks only
+
+All 22 local tests passed. They cover the four tool schemas, account scoping, separate conversations, arithmetic, date boundaries, tool failures, bounded execution and separation of grading from customer prompts. Scripted model replies exercise the test harness, not the correctness of answers to the 15 homework questions. The previous results below are historical. No live run, new T12 trace or final grading has been performed for this version.
+
 ## Agent 5.4 · targeted offline checks
 
 Ten targeted unit tests passed. Local fixtures for T4–T10, T12 and T15 used the supplied CSV and PDF with simulated retrieval and model decisions. These checks cover the calculation path, distinct rate and eligibility deadlines, and customer summaries. The T10 summary was also checked after including the original appointment. The warranty section was present in the simulated T6 retrieval. The tests cannot establish which products or alternatives a live model will choose or whether it explains these correctly. No full batch or live model calls were made.
