@@ -9,7 +9,7 @@
 3. Run notebook 1 through the search check. Run notebook 2 in a fresh session. Select **Homework tests** in Gradio. Each test starts a new conversation and uses the original question. Model calls and optional grading cost money. Save the full answers before ending the session.
 4. For T12 expand Tool evidence and capture both the order rows and retrieved policy passages. Verify each required fact manually and record failures as well as passes in [tests.md](tests.md).
 
-## Notebook 2 · ferncastle-agent-6.6
+## Notebook 2 · ferncastle-agent-6.7
 
 [Version 5.4 backup](https://github.com/orlebel-blip/ferncastle-rag/tree/ferncastle-agent-5.4)
 
@@ -52,7 +52,7 @@ The calendar tool distinguishes opening dates, deadlines and event lookups. Only
 
 For each requested item the model supplies eligibility, a reason tied to the order and a policy source before calculating. Whole-order mode requires every order line. The calculator keeps the decisions in the evidence, skips excluded lines and credits assembly only for included items. It cannot independently determine whether the model interpreted the cited rule correctly.
 
-The same model invocation can request tools or produce a structured final answer. The final fields cover the decision, terms, dates, amounts, alternatives, next steps and policy sources. The notebook displays the nonempty fields as plain text with deduplicated references. A chapter may be cited when a subsection is available. This does not authorize unseen siblings or relax the source requirements for calculations. The format does not guarantee factual completeness.
+The same model invocation can request tools or produce a structured final answer. Orders are grouped by ID. The model writes one answer and selects current-turn calculation references and policy sources. Python displays selected successful calculations directly from the tool results. A chapter may be cited when a subsection is available. This does not authorize unseen siblings or relax the source requirements for calculations. The format does not guarantee factual completeness.
 
 ## Offline checks
 

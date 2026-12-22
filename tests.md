@@ -1017,3 +1017,7 @@ Two suggested passes and thirteen suggested failures. Ten answers lacked citatio
 The previous 15-case ferncastle-agent-3 run displayed estimated LangSmith costs of $0.059492 for support traces and $0.0066652 for review traces. These are estimates, not a billing statement. No live run was made for this revision.
 
 26 local tests passed. A simulated 15-case batch used 30 mock chat calls and zero judge calls. A separate test confirmed completed answers are skipped. These tests exercise orchestration and arithmetic with mock services and do not measure answer accuracy or actual token cost. New live results should be documented separately.
+
+## Agent 6.7 - offline only
+
+43 local tests passed with zero network attempts. Added grouped orders, corrected estimates, elapsed days and failed result checks. No live cases rerun.

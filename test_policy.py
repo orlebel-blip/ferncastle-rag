@@ -248,18 +248,48 @@ class TestAgent(unittest.TestCase):
             self.assertIn("couldn't verify", render_answer(ref, allowed))
 
     def test_structured_response_in_one_call(self):
-        answer = SupportAnswer(decision="Eligible.", coverage="Covered.", dates="Ends tomorrow.",
-            amounts="Credit $12.", alternatives="", next_steps="", sources=["32", "32"])
+        answer = SupportAnswer(answer="Eligible.", calculations=[], sources=["32", "32"])
         self.agent.invoke.return_value = AIMessage(content=answer.model_dump_json())
         result = new_chat("owner")("Check eligibility")
         self.assertEqual(result[-1].text,
-                         "Eligible.\n\nCovered.\n\nEnds tomorrow.\n\nCredit $12.\n\n(Section 32)")
+                         "Eligible.\n\n(Section 32)")
         self.assertEqual(self.agent.invoke.call_count, 1)
         model.invoke.assert_not_called()
         self.assertEqual(model.bind_tools.call_args.kwargs["text"], ANSWER_FORMAT)
         self.assertEqual(model.bind.call_args.kwargs["text"], ANSWER_FORMAT)
         answer.sources = ["32", "83"]
         self.assertIn("couldn't verify", render_answer(answer.model_dump_json(), {"32"}))
+
+    def test_selected_calculation_only(self):
+        self.agent.invoke.side_effect = [
+            call("order_amount", sources=["32"], order_id="Z", lines=[line()]),
+            call("order_amount", sources=["32"], order_id="Z", lines=[line(1, 3, 10)], new_fee=3),
+            AIMessage(content=SupportAnswer(answer="Eligible.", calculations=["C2", "C2"],
+                                            sources=["32"]).model_dump_json())]
+        result = new_chat("owner")("Estimate")[-1].text
+        self.assertEqual(result.count("Total:"), 1)
+        for part in ("10% ($6.41)", "Delivery: $2.00 (not included in refund)", "−$3.00", "$54.64"):
+            self.assertIn(part, result)
+        self.assertEqual(json.loads(self.agent.invoke.call_args.args[0][-1].content)["calculation_id"], "C2")
+
+    def test_elapsed_and_date_display(self):
+        self.rows[0]["delivered_date"] = TODAY - timedelta(days=17)
+        self.agent.invoke.side_effect = [
+            call("calendar_days", order_id="Z", event="delivered_date", sources=["32"], purpose="deadline", days=24),
+            AIMessage(content=SupportAnswer(answer="Still open.", calculations=["C1"], sources=["32"]).model_dump_json())]
+        result = new_chat("owner")("When?")[-1].text
+        self.assertIn("17 days ago", result)
+        self.assertIn("Monday, 2027-02-22", result)
+
+    def test_failure_has_no_calculation_id(self):
+        msg = ToolMessage(content="failed", name="order_amount", status="error", tool_call_id="a")
+        self.assertEqual(calculation_context([msg]), ([msg], {}))
+
+    def test_grouped_orders(self):
+        read.return_value = [dict(order_id="A", line_no=1), dict(order_id="A", line_no=2),
+                             dict(order_id="B", line_no=1)]
+        orders = json.loads(make_orders_tool("owner").invoke({}))
+        self.assertEqual([(o["order_id"], len(o["items"])) for o in orders], [("A", 2), ("B", 1)])
 
     def test_eligibility_before_fees(self):
         excluded = dict(line(1), eligible=False, basis="Not covered", rule_id="48")
