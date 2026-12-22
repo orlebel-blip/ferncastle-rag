@@ -248,7 +248,7 @@ class TestAgent(unittest.TestCase):
             self.assertIn("couldn't verify", render_answer(ref, allowed))
 
     def test_structured_response_in_one_call(self):
-        answer = SupportAnswer(relevant_details="", decision="Eligible.", calculations=[], sources=["32", "32"])
+        answer = SupportAnswer(relevant_details="", decision="Eligible.", sources=["32", "32"])
         self.agent.invoke.return_value = AIMessage(content=answer.model_dump_json())
         result = new_chat("owner")("Check eligibility")
         self.assertEqual(result[-1].text,
@@ -260,53 +260,89 @@ class TestAgent(unittest.TestCase):
         answer.sources = ["32", "83"]
         self.assertIn("couldn't verify", render_answer(answer.model_dump_json(), {"32"}))
 
-    def test_selected_calculation_only(self):
+    def test_latest_estimate_only(self):
         self.agent.invoke.side_effect = [
             call("order_amount", sources=["32"], order_id="Z", lines=[line()]),
             call("order_amount", sources=["32"], order_id="Z", lines=[line(1, 3, 10)], new_fee=3),
-            AIMessage(content=SupportAnswer(relevant_details="", decision="Eligible.", calculations=["C2", "C2"],
+            AIMessage(content=SupportAnswer(relevant_details="", decision="Eligible.",
                                             sources=["32"]).model_dump_json())]
         result = new_chat("owner")("Estimate")[-1].text
         self.assertEqual(result.count("Total:"), 1)
         for part in ("10% ($6.41)", "Delivery: $2.00 (not included in refund)", "−$3.00", "$54.64"):
             self.assertIn(part, result)
-        self.assertEqual(json.loads(self.agent.invoke.call_args.args[0][-1].content)["calculation_id"], "C2")
+        self.assertNotIn("calculation_id", self.agent.invoke.call_args.args[0][-1].content)
 
     def test_elapsed_and_date_display(self):
         self.rows[0]["delivered_date"] = TODAY - timedelta(days=17)
         self.agent.invoke.side_effect = [
             call("calendar_days", order_id="Z", event="delivered_date", sources=["32"], purpose="deadline", days=24),
-            AIMessage(content=SupportAnswer(relevant_details="", decision="Still open.", calculations=["C1"], sources=["32"]).model_dump_json())]
+            AIMessage(content=SupportAnswer(relevant_details="", decision="Still open.", sources=["32"]).model_dump_json())]
         result = new_chat("owner")("When?")[-1].text
         self.assertIn("17 days ago", result)
         self.assertIn("Monday, 2027-02-22", result)
 
-    def test_repeated_breakdown_cannot_reverse_fee(self):
-        result = make_amount_tool("owner").invoke(dict(order_id="Z", sources=["32"], lines=[line()], new_fee=3))
-        answer = SupportAnswer(decision="Eligible. The refund is $18.35 plus the $3 fee.",
-            relevant_details="Eligible. Keep the packaging.", calculations=["C1"], sources=["32"])
-        text = render_answer(answer.model_dump_json(), {"32"}, {"C1": result})
-        self.assertEqual(text.count("Eligible."), 1)
-        self.assertIn("Keep the packaging.", text)
-        self.assertNotIn("plus", text)
-        self.assertEqual(text.count("$18.35"), 1)
-        self.assertIn("−$3.00", text)
+    def test_fixed_charge_with_calendar_and_no_amount_tool(self):
+        self.rows[0]["delivery_slot"] = TODAY + timedelta(days=1)
+        self.agent.invoke.side_effect = [
+            call("calendar_days", order_id="A", event="delivery_slot", sources=["32"], purpose="deadline", days=-3),
+            AIMessage(content=SupportAnswer(decision="A charge applies.", relevant_details="The fee is $27.",
+                                            sources=["32"]).model_dump_json())]
+        text = new_chat("owner")("Move it")[-1].text
+        self.assertIn("in 1 day)", text)
+        self.assertIn("$27", text)
+        self.assertIn("Deadline:", text)
+
+    def test_dates_and_amounts_across_orders(self):
+        self.rows[0]["order_date"] = TODAY - timedelta(days=19)
+        def deadline(order, days, option):
+            return call("calendar_days", order_id=order, event="order_date", sources=["32"],
+                        purpose="deadline", days=days, option=option)
+        self.agent.invoke.side_effect = [
+            AIMessage(content="", tool_calls=[c.tool_calls[0] for c in [
+                deadline("A", 20, "Credit"), deadline("B", 21, "Credit"),
+                deadline("A", 25, "Exchange")]]),
+            AIMessage(content="", tool_calls=[deadline("A", 22, "Credit").tool_calls[0],
+                call("order_amount", order_id="B", sources=["32"], lines=[line(1), line(2)],
+                     whole_order=True, new_fee=3).tool_calls[0]]),
+            AIMessage(content=SupportAnswer(decision="Options.", relevant_details="", sources=[]).model_dump_json())]
+        text = new_chat("owner")("Compare")[-1].text
+        self.assertEqual(text.count("Deadline:"), 3)
+        self.assertEqual(text.count("19 days ago"), 2)
+        self.assertNotIn("2027-02-16", text)
+        for part in ("2027-02-17", "2027-02-18", "2027-02-21", "Original order total: $76.05",
+                     "−$3.00", "(Section 32)"):
+            self.assertIn(part, text)
+
+    def test_separate_remedies_and_failed_attempt(self):
+        tool = make_amount_tool("owner")
+        def estimate(label, fee):
+            return tool.invoke(dict(name="order_amount", type="tool_call", id=str(uuid4()),
+                args=dict(order_id="Z", sources=["32"], lines=[line()], new_fee=fee, option=label)))
+        failed = ToolMessage(content="Unavailable", name="order_amount", status="error", tool_call_id="bad")
+        results = current_results([estimate("Exchange", 1), estimate("Return", 2), estimate("Return", 4), failed])
+        self.assertEqual([r["charge"] for r in results], ["1.00", "4.00"])
+
+    def test_same_option_on_distinct_items(self):
+        tool = make_amount_tool("owner")
+        messages = [tool.invoke(dict(name="order_amount", type="tool_call", id=str(uuid4()),
+            args=dict(order_id="Z", sources=["32"], lines=[line(i)], option="Return"))) for i in (1, 2)]
+        self.assertEqual([d["total"] for d in current_results(messages)], ["21.35", "10.00"])
 
     def test_conditions_with_amounts_survive(self):
         result = make_amount_tool("owner").invoke(dict(order_id="Z", sources=["32"], lines=[line()], new_fee=3))
         detail = "The $18.35 estimate after the −$3 fee applies only if the item is complete."
         answer = SupportAnswer(decision="Check the condition.", relevant_details=detail,
-                               calculations=["C1"], sources=["32"])
-        self.assertIn(detail, render_answer(answer.model_dump_json(), {"32"}, {"C1": result}))
+                               sources=["32"])
+        self.assertIn(detail, render_answer(answer.model_dump_json(), {"32"}, [result]))
 
     def test_relevant_details_survive(self):
         for detail in ("Sent. Installation booked.", "Excludes accidental damage.", "Price paid: $35."):
-            answer = SupportAnswer(decision="Confirmed.", relevant_details=detail, calculations=[], sources=["32"])
+            answer = SupportAnswer(decision="Confirmed.", relevant_details=detail, sources=["32"])
             self.assertIn(detail, render_answer(answer.model_dump_json(), {"32"}))
 
-    def test_failure_has_no_calculation_id(self):
+    def test_failed_calculation_not_displayed(self):
         msg = ToolMessage(content="failed", name="order_amount", status="error", tool_call_id="a")
-        self.assertEqual(calculation_context([msg]), ([msg], {}))
+        self.assertEqual(current_results([msg]), [])
 
     def test_grouped_orders(self):
         read.return_value = [dict(order_id="A", line_no=1), dict(order_id="A", line_no=2),

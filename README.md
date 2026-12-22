@@ -9,7 +9,7 @@
 3. Run notebook 1 through the search check. Run notebook 2 in a fresh session. Select **Homework tests** in Gradio. Each test starts a new conversation and uses the original question. Model calls and optional grading cost money. Save the full answers before ending the session.
 4. For T12 expand Tool evidence and capture both the order rows and retrieved policy passages. Verify each required fact manually and record failures as well as passes in [tests.md](tests.md).
 
-## Notebook 2 · ferncastle-agent-6.8
+## Notebook 2 · ferncastle-agent-6.9
 
 [Version 5.4 backup](https://github.com/orlebel-blip/ferncastle-rag/tree/ferncastle-agent-5.4)
 
@@ -52,7 +52,7 @@ The calendar tool distinguishes opening dates, deadlines and event lookups. Only
 
 For each requested item the model supplies eligibility, a reason tied to the order and a policy source before calculating. Whole-order mode requires every order line. The calculator keeps the decisions in the evidence, skips excluded lines and credits assembly only for included items. It cannot independently determine whether the model interpreted the cited rule correctly.
 
-The same model invocation can request tools or produce a structured final answer. Orders are grouped by ID. The model separates the decision from relevant details (including service bookings or exclusions) and selects current-turn calculation references and policy sources. Python displays selected successful calculations directly from the tool results. The display removes exact duplicate sentences and filters simple repeated arithmetic containing both the selected total and a deduction. This limited formatting step cannot detect every contradiction or guarantee preservation of mixed prose. A chapter may be cited when a subsection is available. This does not authorize unseen siblings or relax the source requirements for calculations. The format does not guarantee factual completeness.
+The same model invocation can request tools or produce a structured final answer. Orders are grouped by ID. The response contains a decision, relevant details and policy sources. The model explains policy terms including fixed charges. Python displays successful calculations from this turn without asking the model to reselect them. It groups dates by order, event, purpose and option (or source set if unlabeled), and amounts by order, line group, option and price-difference mode. The latest successful result in each group wins. Stable option labels matter: different labels can retain obsolete estimates and identical labels can merge distinct scenarios for the same items. Whole-order calculations show the original order total. No sentence filter rewrites the model's prose. A chapter may be cited when a subsection is available. This does not authorize unseen siblings or relax the source requirements for calculations. The format does not guarantee factual completeness.
 
 ## Offline checks
 
