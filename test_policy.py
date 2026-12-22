@@ -248,7 +248,7 @@ class TestAgent(unittest.TestCase):
             self.assertIn("couldn't verify", render_answer(ref, allowed))
 
     def test_structured_response_in_one_call(self):
-        answer = SupportAnswer(answer="Eligible.", calculations=[], sources=["32", "32"])
+        answer = SupportAnswer(relevant_details="", decision="Eligible.", calculations=[], sources=["32", "32"])
         self.agent.invoke.return_value = AIMessage(content=answer.model_dump_json())
         result = new_chat("owner")("Check eligibility")
         self.assertEqual(result[-1].text,
@@ -264,7 +264,7 @@ class TestAgent(unittest.TestCase):
         self.agent.invoke.side_effect = [
             call("order_amount", sources=["32"], order_id="Z", lines=[line()]),
             call("order_amount", sources=["32"], order_id="Z", lines=[line(1, 3, 10)], new_fee=3),
-            AIMessage(content=SupportAnswer(answer="Eligible.", calculations=["C2", "C2"],
+            AIMessage(content=SupportAnswer(relevant_details="", decision="Eligible.", calculations=["C2", "C2"],
                                             sources=["32"]).model_dump_json())]
         result = new_chat("owner")("Estimate")[-1].text
         self.assertEqual(result.count("Total:"), 1)
@@ -276,10 +276,33 @@ class TestAgent(unittest.TestCase):
         self.rows[0]["delivered_date"] = TODAY - timedelta(days=17)
         self.agent.invoke.side_effect = [
             call("calendar_days", order_id="Z", event="delivered_date", sources=["32"], purpose="deadline", days=24),
-            AIMessage(content=SupportAnswer(answer="Still open.", calculations=["C1"], sources=["32"]).model_dump_json())]
+            AIMessage(content=SupportAnswer(relevant_details="", decision="Still open.", calculations=["C1"], sources=["32"]).model_dump_json())]
         result = new_chat("owner")("When?")[-1].text
         self.assertIn("17 days ago", result)
         self.assertIn("Monday, 2027-02-22", result)
+
+    def test_repeated_breakdown_cannot_reverse_fee(self):
+        result = make_amount_tool("owner").invoke(dict(order_id="Z", sources=["32"], lines=[line()], new_fee=3))
+        answer = SupportAnswer(decision="Eligible. The refund is $18.35 plus the $3 fee.",
+            relevant_details="Eligible. Keep the packaging.", calculations=["C1"], sources=["32"])
+        text = render_answer(answer.model_dump_json(), {"32"}, {"C1": result})
+        self.assertEqual(text.count("Eligible."), 1)
+        self.assertIn("Keep the packaging.", text)
+        self.assertNotIn("plus", text)
+        self.assertEqual(text.count("$18.35"), 1)
+        self.assertIn("−$3.00", text)
+
+    def test_conditions_with_amounts_survive(self):
+        result = make_amount_tool("owner").invoke(dict(order_id="Z", sources=["32"], lines=[line()], new_fee=3))
+        detail = "The $18.35 estimate after the −$3 fee applies only if the item is complete."
+        answer = SupportAnswer(decision="Check the condition.", relevant_details=detail,
+                               calculations=["C1"], sources=["32"])
+        self.assertIn(detail, render_answer(answer.model_dump_json(), {"32"}, {"C1": result}))
+
+    def test_relevant_details_survive(self):
+        for detail in ("Sent. Installation booked.", "Excludes accidental damage.", "Price paid: $35."):
+            answer = SupportAnswer(decision="Confirmed.", relevant_details=detail, calculations=[], sources=["32"])
+            self.assertIn(detail, render_answer(answer.model_dump_json(), {"32"}))
 
     def test_failure_has_no_calculation_id(self):
         msg = ToolMessage(content="failed", name="order_amount", status="error", tool_call_id="a")

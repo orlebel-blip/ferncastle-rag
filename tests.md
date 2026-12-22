@@ -1021,3 +1021,7 @@ The previous 15-case ferncastle-agent-3 run displayed estimated LangSmith costs 
 ## Agent 6.7 - offline only
 
 43 local tests passed with zero network attempts. Added grouped orders, corrected estimates, elapsed days and failed result checks. No live cases rerun.
+
+## Agent 6.8 - offline only
+
+46 tests passed with zero connection attempts. Mocked examples check delivery and coverage details, repeated decision text, contradictory arithmetic and conditions containing amounts. Both local request payloads use the four required fields. Only notebook cell index 15 changed. No live accuracy verdicts for this version.
