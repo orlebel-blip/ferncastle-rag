@@ -42,9 +42,9 @@ Each user message allows up to five tool rounds, up to eight calls per round and
 - Python supplies weekdays for source events and computes calendar offsets relative to the recorded event and compares dates with February 15, 2027. Money uses Decimal with half-up cent rounding. Both calculators reload the scoped order. The calendar tool describes purchase, actual receipt and scheduled delivery separately. The prompt asks the agent to check exclusions before computing, preserve conditional options and distinguish policy silence from explicit denial. The agent must still select the correct event, terms, items, rates, credits and fees from evidence. Arithmetic tests cannot verify that judgment.
 - Use Tool evidence or the private LangSmith trace to compare the retriever output, scoped order rows, calculator inputs and final answer. Each chat has its own thread. Only recent conversation text and current tool responses go to the model.
 
-## Reflection on the first run
+## Reflection
 
-T12 was hardest because the answer combined line eligibility, different deductions and one shared fee. The bot returned $597 instead of $480.65, but the original answer alone cannot establish whether the fee rules were retrieved. In T8 the model listed both purchase dates yet applied the earlier deadline to both orders. T15 showed that a checkout note could influence the response despite the system prompt. Before deployment I would replace the demo selector with authenticated identity, enforce database permissions independently and repeat the evaluation on unfamiliar orders.
+T12 was hardest because it combined an excluded rug, different fee rules for the table and lamps, and a single pickup fee. Python arithmetic made the $480.65 refund easier to verify against the order rows. In 6.8 the initial damage query missed the ordinary return window and fees, and the agent stopped without searching again. In 6.9 the model used order dates despite receiving the delivery rule and omitted warranty periods already in context. The 6.10 follow-up corrected both damage deadlines but still missed the conditional return. Before deployment I would authenticate customers, enforce access in the database and test cases where scheduled and actual deliveries differ.
 
 ## How the agent decides what to calculate
 
