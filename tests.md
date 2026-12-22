@@ -1029,3 +1029,7 @@ The previous 15-case ferncastle-agent-3 run displayed estimated LangSmith costs 
 ## Agent 6.9 - offline only
 
 49 tests passed with socket connections blocked and zero connection attempts. Revised the 6.8 selection and sentence-filter tests for automatic calculation display. Mocked cases cover concurrent orders, multiple deadlines, corrected estimates, distinct line groups, failed tool calls, a fixed service fee and a whole-order total. Both local request formats compiled with the three-field answer schema. No live case verdicts. These checks cannot establish model tool selection or factual completeness.
+
+## Agent 6.10 - offline only
+
+52 tests passed with network connections blocked and zero attempts. New checks cover different order, scheduled and actual dates, a missing actual date, event schema descriptions and rendering a simulated conditional response. The locally serialized tool definition includes all three event descriptions. These checks do not establish how the live model selects events or interprets policy. No live runs for this revision.

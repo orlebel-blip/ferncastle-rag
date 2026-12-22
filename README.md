@@ -9,7 +9,7 @@
 3. Run notebook 1 through the search check. Run notebook 2 in a fresh session. Select **Homework tests** in Gradio. Each test starts a new conversation and uses the original question. Model calls and optional grading cost money. Save the full answers before ending the session.
 4. For T12 expand Tool evidence and capture both the order rows and retrieved policy passages. Verify each required fact manually and record failures as well as passes in [tests.md](tests.md).
 
-## Notebook 2 · ferncastle-agent-6.9
+## Notebook 2 · ferncastle-agent-6.10
 
 [Version 5.4 backup](https://github.com/orlebel-blip/ferncastle-rag/tree/ferncastle-agent-5.4)
 
@@ -39,7 +39,7 @@ Each user message allows up to five tool rounds, up to eight calls per round and
 - Sections 1.2 and 1.3 are extracted from the PDF and always supplied. They cost tokens each turn but avoid losing definitions or counting conventions on a narrow search.
 - One `gpt-5.4-mini` agent (Responses API, medium reasoning effort) uses the two LangGraph nodes `chatbot` and `tools`. The application binds the customer to the tools and creates fresh memory on account changes. A user claiming another identity cannot override that parameter. Fixed parameterized SQL runs in read-only transactions. SQL exposes only whether a checkout note exists. This blocks instructions in free text but also hides legitimate note details.
 - The model selects relevant sections and purchases. Only the separate grader sees expected facts.
-- Python supplies weekdays for source events and computes calendar offsets relative to the recorded event and compares dates with February 15, 2027. Money uses Decimal with half-up cent rounding. Both calculators reload the scoped order. The agent must still select the correct event, terms, items, rates, credits and fees from evidence. Arithmetic tests cannot verify that judgment.
+- Python supplies weekdays for source events and computes calendar offsets relative to the recorded event and compares dates with February 15, 2027. Money uses Decimal with half-up cent rounding. Both calculators reload the scoped order. The calendar tool describes purchase, actual receipt and scheduled delivery separately. The prompt asks the agent to check exclusions before computing, preserve conditional options and distinguish policy silence from explicit denial. The agent must still select the correct event, terms, items, rates, credits and fees from evidence. Arithmetic tests cannot verify that judgment.
 - Use Tool evidence or the private LangSmith trace to compare the retriever output, scoped order rows, calculator inputs and final answer. Each chat has its own thread. Only recent conversation text and current tool responses go to the model.
 
 ## Reflection on the first run

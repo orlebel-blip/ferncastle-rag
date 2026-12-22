@@ -281,6 +281,36 @@ class TestAgent(unittest.TestCase):
         self.assertIn("17 days ago", result)
         self.assertIn("Monday, 2027-02-22", result)
 
+    def test_distinct_calendar_origins(self):
+        self.rows[0].update(order_date=date(2026, 11, 17), delivery_slot=date(2026, 11, 25),
+                            delivered_date=date(2026, 12, 2))
+        tool = make_calendar_tool("owner")
+        for event, end in [("order_date", "2026-11-23"), ("delivery_slot", "2026-12-01"),
+                           ("delivered_date", "2026-12-08")]:
+            with self.subTest(event=event):
+                result = tool.invoke(dict(order_id="Z", event=event, sources=["32"], purpose="deadline", days=6))
+                self.assertEqual(result["end"], end)
+                self.assertEqual(result["event"], event)
+        self.rows[0]["delivered_date"] = None
+        with self.assertRaisesRegex(ValueError, "unavailable"):
+            tool.invoke(dict(order_id="Z", event="delivered_date", sources=["32"], purpose="deadline", days=6))
+
+    def test_event_schema_explains_each_origin(self):
+        event = make_calendar_tool("owner").args["event"]
+        self.assertEqual(set(event["enum"]), {"order_date", "delivered_date", "delivery_slot"})
+        for term in event["enum"]:
+            self.assertIn(term, event["description"])
+
+    def test_conditional_answer_and_unknown_topic(self):
+        answer = SupportAnswer(decision="An exchange may be possible. The benefit is unspecified.",
+            relevant_details="If the item is intact, contact support. Please confirm its condition.",
+            sources=["32"])
+        self.agent.invoke.return_value = AIMessage(content=answer.model_dump_json())
+        text = new_chat("owner")("Can I exchange this and use my benefit?")[-1].text
+        self.assertIn(answer.decision, text)
+        self.assertIn(answer.relevant_details, text)
+        self.assertEqual(self.agent.invoke.call_count, 1)
+
     def test_fixed_charge_with_calendar_and_no_amount_tool(self):
         self.rows[0]["delivery_slot"] = TODAY + timedelta(days=1)
         self.agent.invoke.side_effect = [
